@@ -73,6 +73,13 @@ public class TOMConfiguration extends Configuration {
     private String [] enabledCiphers;
 
 
+    // Eliã Batista
+    private double SVCSkipListProb;
+    private long SVCSkipListSeed;
+    private int SVCSkipListMaxV;
+    private int SVCSkipListClusterLevel;
+
+
     /** Creates a new instance of TOMConfiguration */
     public TOMConfiguration(int processId, KeyLoader loader) {
         super(processId, loader);
@@ -432,6 +439,32 @@ public class TOMConfiguration extends Configuration {
                 clientInvokeOrderedTimeout = Integer.parseInt(s);
             }
 
+            // Eliã Batista
+            s = (String) configs.remove("system.ost.svcskiplist.probability");
+            if (s == null) {
+                SVCSkipListProb = 0.5;
+            } else {
+                SVCSkipListProb = Double.parseDouble(s);
+            }
+            s = (String) configs.remove("system.ost.svcskiplist.seed");
+            if (s == null) {
+                SVCSkipListSeed = 0;
+            } else {
+                SVCSkipListSeed = Long.parseLong(s);
+            }
+            s = (String) configs.remove("system.ost.svcskiplist.maxversions");
+            if (s == null) {
+                SVCSkipListMaxV = 10;
+            } else {
+                SVCSkipListMaxV = Integer.parseInt(s);
+            }
+            s = (String) configs.remove("system.ost.svcskiplist.clusterlevel");
+            if (s == null) {
+                SVCSkipListClusterLevel = 1;
+            } else {
+                SVCSkipListClusterLevel = Integer.parseInt(s);
+            }
+
         } catch (Exception e) {
             logger.error("Could not parse system configuration file",e);
         }
@@ -640,5 +673,21 @@ public class TOMConfiguration extends Configuration {
 	public String[] getEnabledCiphers() {
 		return enabledCiphers;
 	}
+
+
+    // Eliã Batista
+    public double getSVCSkipListProb(){
+        return SVCSkipListProb;
+    }
+    public long getSVCSkipListSeed(){
+        return SVCSkipListSeed;
+    }
+    public int getSVCSkipListMaxV(){
+        return SVCSkipListMaxV;
+    }
+    public int getSVCSkipListClusterLevel(){
+        return SVCSkipListClusterLevel;
+    }
+
 
 }
