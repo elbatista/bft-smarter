@@ -19,6 +19,8 @@ import java.io.IOException;
 import java.io.ObjectInput;
 import java.io.ObjectOutput;
 import java.util.ArrayList;
+import java.util.List;
+
 import bftsmart.reconfiguration.views.View;
 import bftsmart.statemanagement.ApplicationState;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.Cluster;
@@ -34,6 +36,7 @@ import bftsmart.statemanagement.standard.StandardSMMessage;
 public class OSTSMMessage extends StandardSMMessage {
 
 	private ArrayList<Cluster> clusters;
+    private List<Integer> invalidClusters;
     private int version = -1; // version of the skiplist
     private int size = -1; // size of the skiplist
 
@@ -42,6 +45,11 @@ public class OSTSMMessage extends StandardSMMessage {
     	this.clusters = clusters;
     	this.version = version;
         this.size = size;
+    }
+
+    public OSTSMMessage(int sender, int cid, int type, int replica, ApplicationState state, View view, int regency, int leader, ArrayList<Cluster> clusters, int version, int size, List<Integer> invalidClusters) {
+    	this(sender, cid, type, replica, state, view, regency, leader, clusters, version, size);
+        this.invalidClusters = invalidClusters;
     }
 	
     public OSTSMMessage() {
@@ -65,13 +73,28 @@ public class OSTSMMessage extends StandardSMMessage {
         this.size = size;
     }
 
+    public List<Integer> getInvalidClusters() {
+        return invalidClusters;
+    }
+
     @Override
     public void writeExternal(ObjectOutput out) throws IOException{
         super.writeExternal(out);
         out.writeInt(version);
         out.writeInt(size);
-        // Write clusters
 
+        // Write invalid clusters, if any
+        if(invalidClusters != null && !invalidClusters.isEmpty()){
+            out.writeInt(invalidClusters.size());
+            for(Integer invalidCluster : invalidClusters){
+                out.writeInt(invalidCluster);
+            }
+        }
+        else {
+            out.writeInt(0);
+        }
+
+        // Write clusters, if any
         if(clusters == null || clusters.isEmpty()){
             out.writeBoolean(false);
             return;
@@ -136,6 +159,15 @@ public class OSTSMMessage extends StandardSMMessage {
         super.readExternal(in);
         setVersion(in.readInt());
         setSize(in.readInt());
+
+        // Read invalid clusters
+        int invalidClustersSize = in.readInt();
+        if(invalidClustersSize > 0){
+            invalidClusters = new ArrayList<>();
+            for(int i = 0; i < invalidClustersSize; i++){
+                invalidClusters.add(in.readInt());
+            }
+        }
 
         // Read clusters
         if(in.readBoolean()){

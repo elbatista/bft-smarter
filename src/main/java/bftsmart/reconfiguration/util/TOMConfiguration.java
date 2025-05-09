@@ -78,6 +78,7 @@ public class TOMConfiguration extends Configuration {
     private long SVCSkipListSeed;
     private int SVCSkipListMaxV;
     private int SVCSkipListClusterLevel;
+    private int ByantineReplica;
 
 
     /** Creates a new instance of TOMConfiguration */
@@ -464,6 +465,12 @@ public class TOMConfiguration extends Configuration {
             } else {
                 SVCSkipListClusterLevel = Integer.parseInt(s);
             }
+            s = (String) configs.remove("system.ost.replica.emulatesByzBehavior");
+            if (s == null) {
+                ByantineReplica = -1;
+            } else {
+                ByantineReplica = Integer.parseInt(s);
+            }
 
         } catch (Exception e) {
             logger.error("Could not parse system configuration file",e);
@@ -687,6 +694,9 @@ public class TOMConfiguration extends Configuration {
     }
     public int getSVCSkipListClusterLevel(){
         return SVCSkipListClusterLevel;
+    }
+    public int getByantineReplica(){
+        return ByantineReplica;
     }
 
 

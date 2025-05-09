@@ -1,6 +1,7 @@
 package bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered;
 
 import java.util.ArrayList;
+import java.util.List;
 
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated.SVNode;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated.SVSkipList;
@@ -103,8 +104,17 @@ public class SVCSkipList extends SVSkipList {
         return n;
     }
 
-    public ArrayList<Cluster> getClusters(int version, int rangeStart, int rangeEnd) {
+    public ArrayList<Cluster> getClusters(int version, int rangeStart, int rangeEnd, List<Integer> invalidClusters) {
         ArrayList<Cluster> clusters = new ArrayList<>();
+
+        if(invalidClusters != null && invalidClusters.size() > 0) {
+            for (int i : invalidClusters) {
+                Cluster cluster = getCluster(i, version);
+                clusters.add(cluster);
+            }
+            return clusters;
+        }
+
         for (int i = rangeStart; i <= rangeEnd; i++) {
             Cluster cluster = getCluster(i, version);
             clusters.add(cluster);

@@ -27,6 +27,7 @@ import bftsmart.reconfiguration.ServerViewController;
 import bftsmart.reconfiguration.util.TOMConfiguration;
 import bftsmart.statemanagement.ApplicationState;
 import bftsmart.statemanagement.StateManager;
+import bftsmart.statemanagement.optimizedstatetransfer.OSTSMMessage;
 import bftsmart.statemanagement.optimizedstatetransfer.OSTStateManager;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.basic.Node;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.Cluster;
@@ -181,12 +182,20 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         throw new UnsupportedOperationException("Not supported. OSTSingleRecoverable should be used with getState(int cid, boolean sendState, int sender) instead.");
     }
 
-    public ApplicationState getState(int cid, boolean sendState, int sender) {
+    public ApplicationState getState(int cid, boolean sendState, int sender, OSTSMMessage msg) {
         logLock.lock();
+
+        if(msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0) {
+            ApplicationState ret = getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, false);
+            logLock.unlock();
+            return ret;
+        }
 
         logger.info("Received getState request for CID " + cid);
 
-        ApplicationState ret = (cid > -1 ? getLog().getApplicationState(cid, replicaState, config.getN()-1, sender) : new DefaultApplicationState());
+        boolean byz = config.getByantineReplica() == controller.getStaticConf().getProcessId();
+
+        ApplicationState ret = (cid > -1 ? getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, byz) : new DefaultApplicationState());
 
         // Only will send a state if I have a proof for the last logged decision/consensus
         //TODO: I should always make sure to have a log with proofs, since this is a result
@@ -221,7 +230,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
             stateLock.lock();
 
-            // app state was already installed in the OST state manager
+            // app state was already installed on the skiplist in the OST state manager
             // installSnapshot(state.getState());
 
             // Sets the reply store

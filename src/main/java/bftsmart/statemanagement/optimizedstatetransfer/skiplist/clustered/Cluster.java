@@ -400,5 +400,8 @@ public class Cluster {
         }
         return size;
     }
+    public void corrupt() {
+        getFirst().setValue("Byzantine value".getBytes());
+    }
 
 }

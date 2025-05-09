@@ -15,6 +15,7 @@ limitations under the License.
 */
 package bftsmart.tom.server.optimizedstatetransfer;
 
+import bftsmart.statemanagement.optimizedstatetransfer.OSTSMMessage;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.Cluster;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.SVCSkipList;
 import bftsmart.tom.server.defaultservices.CommandsInfo;
@@ -49,13 +50,15 @@ public class OSTStateLog extends StateLog {
         newCheckpoint(null, null, lastCID);
     }
 
-    public OSTApplicationState getApplicationState(int cid, SVCSkipList replicaState, int numServers, int sender) {
+    public OSTApplicationState getApplicationState(int cid, SVCSkipList replicaState, int numServers, int sender, OSTSMMessage msg, boolean byz) {
 
     	logger.info("CID requested: " + cid + ". Last checkpoint: " + getLastCheckpointCID() + ". Last CID: " + getLastCID());
         CommandsInfo[] batches = null;
 
         int lastCID = -1;
-       
+        int version = lastVersion-1;
+        ArrayList<Cluster> clusters;
+
         if (cid >= getLastCheckpointCID() && cid <= getLastCID()) {
             
     	    logger.info("Constructing ApplicationState up until CID " + cid);
@@ -70,17 +73,25 @@ public class OSTStateLog extends StateLog {
             }
             lastCID = cid;
 
-            int version = lastVersion-1;
-            int total = replicaState.getTotalClusters(version);
-            logger.info("Total clusters: " + total + " for version " + (version));
-            int myid = id;
-            if(myid > sender) {
-                myid--;
+            if(msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0){
+                logger.info("Cluster refetch request received: " + msg.getInvalidClusters().size() + " invalid clusters for version " + version);
+                version = msg.getVersion();
+                clusters = replicaState.getClusters(version, -1, -1, msg.getInvalidClusters());
             }
-            int rangeStart = (total / numServers) * myid;
-            int rangeEnd = (myid == numServers - 1) ? total - 1 : rangeStart + (total / numServers) - 1;
+            else {
+                int total = replicaState.getTotalClusters(version);
+                logger.info("Total clusters: " + total + " for version " + (version));
+                int myid = id;
+                if(myid > sender) {
+                    myid--;
+                }
+                int rangeStart = (total / numServers) * myid;
+                int rangeEnd = (myid == numServers - 1) ? total - 1 : rangeStart + (total / numServers) - 1;
 
-            ArrayList<Cluster> clusters = replicaState.getClusters(version, rangeStart, rangeEnd);
+                clusters = replicaState.getClusters(version, rangeStart, rangeEnd, null);
+            }
+
+            if(byz) clusters.get(0).corrupt();
 
             return new OSTApplicationState(batches, getLastCheckpointCID(), lastCID,
                     getStateHash(), id, getLastReplies(), getLastRepliesHash(), clusters, version, replicaState.size(version));

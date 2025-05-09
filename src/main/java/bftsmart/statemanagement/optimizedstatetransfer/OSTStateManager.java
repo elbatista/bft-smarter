@@ -90,8 +90,8 @@ public class OSTStateManager extends StateManager {
             tomLayer.requestsTimer.clearAll();
         }
 
-        SMMessage smsg = new StandardSMMessage(SVController.getStaticConf().getProcessId(),
-                waitingCID, TOMUtil.SM_REQUEST, -1, null, null, -1, -1);
+        SMMessage smsg = new OSTSMMessage(SVController.getStaticConf().getProcessId(),
+                waitingCID, TOMUtil.SM_REQUEST, -1, null, null, -1, -1,null, -1, -1);
         tomLayer.getCommunication().send(SVController.getCurrentViewOtherAcceptors(), smsg);
 
         logger.info("I just sent a request to the other replicas for the state up to CID " + waitingCID);
@@ -125,17 +125,17 @@ public class OSTStateManager extends StateManager {
     @Override
     public void SMRequestDeliver(SMMessage msg, boolean isBFT) {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
-            // StandardSMMessage stdMsg = (StandardSMMessage) msg;
+            OSTSMMessage ostMsg = (OSTSMMessage) msg;
             // boolean sendState = stdMsg.getReplica() == SVController.getStaticConf().getProcessId();
 
-            int sender = msg.getSender();
+            int sender = ostMsg.getSender();
             OSTSingleRecoverable recoverer = (OSTSingleRecoverable) dt.getRecoverer();
 
-            OSTApplicationState thisState = (OSTApplicationState) recoverer.getState(msg.getCID(), true, sender);
+            OSTApplicationState thisState = (OSTApplicationState) recoverer.getState(ostMsg.getCID(), true, sender, ostMsg);
             if (thisState == null) {
 
                 logger.warn("For some reason, I am sending a void state");
-                thisState = (OSTApplicationState) recoverer.getState(-1, true, sender);
+                thisState = (OSTApplicationState) recoverer.getState(-1, true, sender, null);
             }
 
             int[] targets = {sender};
@@ -199,9 +199,8 @@ public class OSTStateManager extends StateManager {
                 List<Integer> invalidClusters = processAndValidateClusters(ostMsg);
                 
                 if(!invalidClusters.isEmpty()) {
-                    logger.warn("Received invalid clusters from " + msg.getSender() + ": " + invalidClusters);
-                    // TODO: refetch clusters
-                    // refetchClusters(invalidClusters);
+                    logger.info("Received invalid clusters from " + msg.getSender() + ": " + invalidClusters);
+                    refetchClusters(invalidClusters, ostMsg);
                     return;
                 }
 
@@ -234,7 +233,7 @@ public class OSTStateManager extends StateManager {
                         currentRegency > -1 && 
                         currentLeader > -1 && 
                         currentView != null && 
-                        (!isBFT || currentProof != null || appStateOnly)) 
+                        (!isBFT || currentProof != null || appStateOnly))
                     {
 
                         logger.info("Received state from all replicas. Installing it...");
@@ -383,6 +382,16 @@ public class OSTStateManager extends StateManager {
         lockTimer.unlock();
     }
 
+    private void refetchClusters(List<Integer> invalidClusters, OSTSMMessage ostMsg) {
+        // TODO: blacklist the sender
+
+        SMMessage smsg = new OSTSMMessage(SVController.getStaticConf().getProcessId(),
+                waitingCID, TOMUtil.SM_REQUEST, -1, null, null, -1, -1,null, ostMsg.getVersion(), -1, invalidClusters);
+
+        tomLayer.getCommunication().send(new int[]{0}, smsg);
+        logger.info("I just sent a request to 0 for refetching invalid clusters "+ invalidClusters);
+    }
+
     private List<Integer> processAndValidateClusters(OSTSMMessage msg) {
         List<Integer> invalidClusters = new ArrayList<>();
         for (Cluster cluster : msg.getClusters()) {
@@ -428,7 +437,7 @@ public class OSTStateManager extends StateManager {
     // }
 
     protected boolean receivedAllClusters(int version, int skipListSize) {
-        if(allClustersValid == SVController.getCurrentViewN()-1) {
+        if(allClustersValid >= SVController.getCurrentViewN()-1) {
             logger.info("Received all clusters, state clusters size: " + ((OSTApplicationState)state).getClusters().size());
             return ((OSTSingleRecoverable) dt.getRecoverer()).rebuildAndValidateSkipList(((OSTApplicationState)state).getClusters(), version, skipListSize);
         }
