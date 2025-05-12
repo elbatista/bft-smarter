@@ -1,6 +1,8 @@
 package bftsmart.demo.map.optimizedstatetransfer;
 
 import java.io.IOException;
+import java.util.Random;
+import java.util.stream.IntStream;
 import bftsmart.demo.map.MapMessage;
 import bftsmart.demo.map.MapRequestType;
 import bftsmart.tom.ServiceProxy;
@@ -8,9 +10,57 @@ import bftsmart.tom.ServiceProxy;
 public class MapClient {
 	
 	ServiceProxy serviceProxy;
-	
-	public MapClient(int clientId) {
+	private int valSize, numOp, clientId, skiplistSize;
+
+	public MapClient(int clientId, int numOp, int valSize, int skiplistSize) {
 		serviceProxy = new ServiceProxy(clientId);
+		this.valSize = valSize;
+		this.numOp = numOp;
+		this.clientId = clientId;
+		this.skiplistSize = skiplistSize;
+		start();
+	}
+
+	private void start(){
+		Random rand = new Random();
+		IntStream ints = rand.ints(numOp, 0, skiplistSize);
+		PerformanceMetrics metrics = new PerformanceMetrics(1024, clientId);
+
+		long startTime = System.currentTimeMillis();
+		ints.forEach( i -> {
+			// 50% get
+			// 30% insert
+			// 10% delete
+			// 10% size
+			int perc = rand.nextInt(100); 
+
+			long latIni = System.currentTimeMillis();
+			if (perc < 80) { // 50%
+				get(i);
+				// System.out.println("Get on "+i);
+			} 
+			// else if (perc < 80) { // 30%
+			// 	put(i, generateRandValue(rand));
+			// } 
+			// else if (perc < 90) { // 10%
+			// 	remove(i);
+			// } 
+			else { // 10%
+				put(i, generateRandValue(rand));
+				// System.out.println("Put on "+i);
+
+			}
+			metrics.storeLatency(System.currentTimeMillis() - latIni);
+			metrics.storeTP();
+		});
+
+		long endTime = System.currentTimeMillis();
+		metrics.writeLatenciesToFile();
+		metrics.writeTPToFile();
+		System.out.println("Total time: " + (endTime - startTime) + " ms");
+		System.out.println(metrics.getAvgLatency());
+		System.out.println("MapSize: " + size());
+		close();
 	}
 
 	public void put(int key, byte [] value) {
@@ -94,27 +144,22 @@ public class MapClient {
 		serviceProxy.close();
 	}
 
+    private byte[] generateRandValue(Random rand) {
+        byte[] value = new byte[valSize];
+        rand.nextBytes(value);
+        return value;
+    }
 
 	public static void main(String[] args) {
 		if(args.length < 2) {
-			System.out.println("Usage: demo.map.optimizedstatetransfer.MapClient <client id> <#inserts>");
+			System.out.println("Usage: demo.map.optimizedstatetransfer.MapClient <client id> <#operations>");
 			System.exit(0);
 		}
-
 		int clientId = Integer.parseInt(args[0]);
-		int numInserts = Integer.parseInt(args[1]);
-		MapClient map = new MapClient(clientId);
-
-		long startTime = System.currentTimeMillis();
-		for (int i = 0; i < numInserts; i++) {
-			map.put(i, ("value" + i).getBytes());
-		}
-		long endTime = System.currentTimeMillis();
-		System.out.println("Insertion time: " + (endTime - startTime) + " ms");
-		System.out.println("Map size: " + map.size());
-
-		map.close();
-
+		int numOp = Integer.parseInt(args[1]);
+		int valsize = Integer.parseInt(args[2]);
+		int skiplistSize = Integer.parseInt(args[3]);
+		new MapClient(clientId, numOp, valsize, skiplistSize);
 	}
 
 }

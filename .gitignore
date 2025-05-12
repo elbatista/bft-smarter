@@ -15,3 +15,7 @@ build
 docs
 logs
 .DS_Store
+
+experiments
+files
+results

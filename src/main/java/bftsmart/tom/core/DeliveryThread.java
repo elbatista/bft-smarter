@@ -24,6 +24,7 @@ import bftsmart.tom.core.messages.TOMMessage;
 import bftsmart.tom.core.messages.TOMMessageType;
 import bftsmart.tom.leaderchange.CertifiedDecision;
 import bftsmart.tom.server.Recoverable;
+import bftsmart.tom.server.optimizedstatetransfer.OSTSingleRecoverable;
 import bftsmart.tom.util.BatchReader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -236,6 +237,9 @@ public final class DeliveryThread extends Thread {
 
 				// if (tomLayer.getLastExec() == -1)
 				if (init) {
+
+					if(recoverer instanceof OSTSingleRecoverable) ((OSTSingleRecoverable)recoverer).initReplicaState();
+					
 					logger.info(
 									  "\n\t\t###################################"
 									+ "\n\t\t    Ready to process operations    "

@@ -13,7 +13,8 @@ public class MapServer extends OSTSingleRecoverable {
 
 	private Logger logger;
 	
-	public MapServer(int id) {
+	public MapServer(int id, int valueSize, int skiplistSize) {
+		super(valueSize, skiplistSize);
 		logger = Logger.getLogger(MapServer.class.getName());
 		new ServiceReplica(id, this, this);
 	}
@@ -23,7 +24,11 @@ public class MapServer extends OSTSingleRecoverable {
 			System.out.println("Usage: demo.map.optimizedstatetransfer.MapServer <server id>");
 			System.exit(-1);
 		}
-		new MapServer(Integer.parseInt(args[0]));
+		new MapServer(
+			Integer.parseInt(args[0]), 
+			Integer.parseInt(args[1]), 
+			Integer.parseInt(args[2])
+		);
 	}
 
 	@Override

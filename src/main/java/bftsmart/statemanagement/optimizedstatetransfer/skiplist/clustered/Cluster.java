@@ -107,7 +107,7 @@ public class Cluster {
                 ProofNode bnode = new ProofNode(current.getKey());
                 bnode.setLevel(current.getLevel());
                 proofNodes.add(bnode);
-                proof.addFirst(proofNodes);
+                proof.add(0, proofNodes);
                 break;
             }
             parents.add(parent);
@@ -126,7 +126,7 @@ public class Cluster {
                 brother = brother.getRight(version);
             }
             current = parent;
-            proof.addFirst(proofNodes);
+            proof.add(0, proofNodes);
         }
     }
 

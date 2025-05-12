@@ -2,7 +2,6 @@ package bftsmart.demo.map;
 
 import java.io.IOException;
 import java.util.*;
-
 import bftsmart.tom.ServiceProxy;
 
 public class MapClient<K, V> implements Map<K, V>{
@@ -50,7 +49,7 @@ public class MapClient<K, V> implements Map<K, V>{
 			request.setKey(key);
 
 			//invokes BFT-SMaRt
-			rep = serviceProxy.invokeUnordered(MapMessage.toBytes(request));
+			rep = serviceProxy.invokeOrdered(MapMessage.toBytes(request));
 		} catch (IOException e) {
 			System.out.println("Failed to send GET request: " + e.getMessage());
 			return null;
@@ -102,7 +101,7 @@ public class MapClient<K, V> implements Map<K, V>{
 			MapMessage<K,V> request = new MapMessage<>();
 			request.setType(MapRequestType.SIZE);
 
-			rep = serviceProxy.invokeUnordered(MapMessage.toBytes(request));
+			rep = serviceProxy.invokeOrdered(MapMessage.toBytes(request));
 		} catch (IOException e) {
 			System.out.println("Failed to send SIZE request " + e.getMessage());
 			return -1;
@@ -128,7 +127,7 @@ public class MapClient<K, V> implements Map<K, V>{
 			request.setType(MapRequestType.KEYSET);
 
 			//invokes BFT-SMaRt
-			rep = serviceProxy.invokeUnordered(MapMessage.toBytes(request));
+			rep = serviceProxy.invokeOrdered(MapMessage.toBytes(request));
 		} catch (IOException e) {
 			System.out.println("Failed to send KEYSET request: " + e.getMessage());
 			return Collections.emptySet();
@@ -184,4 +183,27 @@ public class MapClient<K, V> implements Map<K, V>{
 	public Collection<V> values() {
 		throw new UnsupportedOperationException("Not supported yet.");
 	}
+
+
+
+	public static void main(String[] args) {
+		if(args.length < 2) {
+			System.out.println("Usage: demo.map.MapClient <client id> <#operations>");
+			System.exit(0);
+		}
+		int clientId = Integer.parseInt(args[0]);
+		int numOp = Integer.parseInt(args[1]);
+		int valsize = Integer.parseInt(args[2]);
+		int skiplistSize = Integer.parseInt(args[3]);
+		MapClient<Integer, String> map = new MapClient<>(clientId);
+
+		System.out.println("Will exec "+numOp + "inserts");
+		for(int i=0; i<numOp; i++){
+			map.put(i, "Val"+i);
+		}
+
+		System.out.println("MapSize: " + map.size());
+		map.close();
+	}
+
 }

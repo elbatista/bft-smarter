@@ -14,14 +14,15 @@ limitations under the License.
 */
 package bftsmart.tom.server.optimizedstatetransfer;
 
+import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
-
 import bftsmart.clientsmanagement.ClientsManager;
 import bftsmart.reconfiguration.ServerViewController;
 import bftsmart.reconfiguration.util.TOMConfiguration;
@@ -61,7 +62,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     protected ReplicaContext replicaContext;
     private TOMConfiguration config;
     private ServerViewController controller;
-    private int checkpointPeriod;
+    private int checkpointPeriod, valueSize, skiplistSize;
 
     private ReentrantLock logLock = new ReentrantLock();
     private ReentrantLock stateLock = new ReentrantLock();
@@ -76,7 +77,9 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
     private ClientsManager clientsManager;
     
-    public OSTSingleRecoverable() {
+    public OSTSingleRecoverable(int valueSize, int skiplistSize) {
+        this.valueSize = valueSize;
+        this.skiplistSize = skiplistSize;
     }
     
     @Override
@@ -353,8 +356,8 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
     public boolean rebuildAndValidateSkipList(ArrayList<Cluster> clusters, int version, int skipListSize) {
         Collections.sort(clusters, Comparator.comparingInt(Cluster::getIndex));
-        int skipListHeight = clusters.getFirst().getHeight();
-        addSentinelsToLastCluster(clusters.getLast(), skipListHeight, version);
+        int skipListHeight = clusters.get(0).getHeight();
+        addSentinelsToLastCluster(clusters.get(clusters.size()-1), skipListHeight, version);
         rebuildSkipList(clusters, version, skipListHeight, skipListSize);
         
         // if( Arrays.equals(clusters.getFirst().getTrustedRootHash(), replicaState.getHead(version).getHash())) {
@@ -364,7 +367,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         // else {
         //     logger.info("Skiplist is rebuilt but NOT valid!!!!!!!!!!!!!");
         // }
-        return Arrays.equals(clusters.getFirst().getTrustedRootHash(), replicaState.getHead(version).getHash());
+        return Arrays.equals(clusters.get(0).getTrustedRootHash(), replicaState.getHead(version).getHash());
     }
     
     private void addSentinelsToLastCluster(Cluster lastCluster, int skipListHeight, int version) {
@@ -419,8 +422,8 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             }
         }
     
-        SVNode head = clusters.getFirst().getAuxPointersLeft()[clusters.getFirst().getAuxPointersLeft().length-1];
-        SVNode tail = clusters.getLast().getAuxPointers()[clusters.getLast().getAuxPointers().length-1];
+        SVNode head = clusters.get(0).getAuxPointersLeft()[clusters.get(0).getAuxPointersLeft().length-1];
+        SVNode tail = clusters.get(clusters.size()-1).getAuxPointers()[clusters.get(clusters.size()-1).getAuxPointers().length-1];
         
         replicaState = new SVCSkipList(
             config.getSVCSkipListProb(), 
@@ -507,5 +510,33 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         return size;
     }
 
+    public void initReplicaState(){
+
+        Random rand = new Random(config.getSVCSkipListSeed());
+
+        logger.info("Populating replica state (SkipList)");
+
+        for (int i = 0; i < skiplistSize; i++){
+            replicaState.insert(i, generateRandValue(rand));
+        }
+
+        logger.info("Done populating replica state. Size: " +replicaState.size());
+
+        try {
+            PrintWriter printerOut = new PrintWriter("/home/elia/bft-smarter/files/InitStateRep"+controller.getStaticConf().getProcessId());
+            printerOut.println("State size: " + replicaState.size());
+            printerOut.flush();
+            printerOut.close();
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        }
+
+    }
+
+    private byte[] generateRandValue(Random rand) {
+        byte[] value = new byte[valueSize];
+        rand.nextBytes(value);
+        return value;
+    }
 
 }
