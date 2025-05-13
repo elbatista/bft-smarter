@@ -1,7 +1,7 @@
 package bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated;
 
 import java.nio.ByteBuffer;
-
+import org.apache.commons.lang3.ArrayUtils;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.versioned.VNode;
 
 public class SVNode extends VNode {
@@ -142,21 +142,24 @@ public class SVNode extends VNode {
     }
 
     public byte[] getBytes() {
-        ByteBuffer buffer = ByteBuffer.allocate(Integer.BYTES);
-        buffer.putInt(getKey());
-        buffer.rewind();
-        byte[] key = buffer.array();
+        // return ByteBuffer.allocate(4).putInt(getKey()).array();
+        // ByteBuffer buffer = ByteBuffer.allocate(Integer.BYTES);
+        // buffer.putInt(getKey());
+        // buffer.rewind();
+        byte[] key = ByteBuffer.allocate(4).putInt(getKey()).array();
         byte[] value = getValue();
-        int valueLength = 0;
-        if(value != null) {
-            valueLength = value.length;
-        }
-        byte[] concat = new byte[key.length + valueLength];
-        ByteBuffer buffer2 = ByteBuffer.wrap(concat);
-        buffer2.put(key);
-        if(valueLength > 0) buffer2.put(value);
-        concat = buffer2.array();
-        return concat;
+        return ArrayUtils.addAll(key, value);
+
+        // int valueLength = 0;
+        // if(value != null) {
+        //     valueLength = value.length;
+        // }
+        // byte[] concat = new byte[key.length + valueLength];
+        // ByteBuffer buffer2 = ByteBuffer.wrap(concat);
+        // buffer2.put(key);
+        // if(valueLength > 0) buffer2.put(value);
+        // concat = buffer2.array();
+        // return concat;
     }
 
     public boolean isSentinel() {

@@ -40,8 +40,10 @@ public class MapServer extends OSTSingleRecoverable {
 
 			switch (cmd) {
 				case PUT:
-					put(request.getKey(), request.getValue());
-
+					//System.out.println("Received PUT request");
+					// System.out.println("Received PUT - Key: " + request.getKey() + " Value: " + new String(request.getValue()));
+					int putRet = put(request.getKey(), request.getValue());
+					response.setValue(putRet);
 					return MapMessage.toBytes(response);
 				case REMOVE:
 
@@ -49,6 +51,7 @@ public class MapServer extends OSTSingleRecoverable {
 
 					return MapMessage.toBytes(response);
 				case GET:
+					// System.out.println("Received GET - Key: " + request.getKey());
 					byte [] ret = get(request.getKey());
 
 					if (ret != null) {
@@ -56,6 +59,7 @@ public class MapServer extends OSTSingleRecoverable {
 					}
 					return MapMessage.toBytes(response);
 				case SIZE:
+					// System.out.println("Received SIZE ");
 					int size = size();
 					response.setSize(size);
 					return MapMessage.toBytes(response);

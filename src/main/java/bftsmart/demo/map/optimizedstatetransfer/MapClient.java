@@ -3,6 +3,7 @@ package bftsmart.demo.map.optimizedstatetransfer;
 import java.io.IOException;
 import java.util.Random;
 import java.util.stream.IntStream;
+// import org.apache.commons.lang3.RandomStringUtils;
 import bftsmart.demo.map.MapMessage;
 import bftsmart.demo.map.MapRequestType;
 import bftsmart.tom.ServiceProxy;
@@ -24,7 +25,7 @@ public class MapClient {
 	private void start(){
 		Random rand = new Random();
 		IntStream ints = rand.ints(numOp, 0, skiplistSize);
-		PerformanceMetrics metrics = new PerformanceMetrics(1024, clientId);
+		PerformanceMetrics metrics = new PerformanceMetrics(valSize, clientId);
 
 		long startTime = System.currentTimeMillis();
 		ints.forEach( i -> {
@@ -32,24 +33,25 @@ public class MapClient {
 			// 30% insert
 			// 10% delete
 			// 10% size
-			int perc = rand.nextInt(100); 
+			// int perc = rand.nextInt(100); 
 
 			long latIni = System.currentTimeMillis();
-			if (perc < 80) { // 50%
+			// if (perc < 80) { // 50%
 				get(i);
 				// System.out.println("Get on "+i);
-			} 
+			// }
 			// else if (perc < 80) { // 30%
 			// 	put(i, generateRandValue(rand));
 			// } 
 			// else if (perc < 90) { // 10%
 			// 	remove(i);
 			// } 
-			else { // 10%
-				put(i, generateRandValue(rand));
+			// else { // 10%
+				// put(i, generateRandValue());
+				// put(i, (i+"").getBytes());
 				// System.out.println("Put on "+i);
 
-			}
+			// }
 			metrics.storeLatency(System.currentTimeMillis() - latIni);
 			metrics.storeTP();
 		});
@@ -58,7 +60,7 @@ public class MapClient {
 		metrics.writeLatenciesToFile();
 		metrics.writeTPToFile();
 		System.out.println("Total time: " + (endTime - startTime) + " ms");
-		System.out.println(metrics.getAvgLatency());
+		System.out.println("Avg latency: " + metrics.getAvgLatency());
 		System.out.println("MapSize: " + size());
 		close();
 	}
@@ -144,11 +146,13 @@ public class MapClient {
 		serviceProxy.close();
 	}
 
-    private byte[] generateRandValue(Random rand) {
-        byte[] value = new byte[valSize];
-        rand.nextBytes(value);
-        return value;
-    }
+    // private byte[] generateRandValue() {
+
+	// 	return RandomStringUtils.randomAscii(valSize).getBytes();
+    //     // byte[] value = new byte[valSize];
+    //     // rand.nextBytes(value);
+    //     // return value;
+    // }
 
 	public static void main(String[] args) {
 		if(args.length < 2) {

@@ -484,10 +484,11 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
 
     // Methods bellow expose an interface to the application level to access the state (the skiplist)
-    public void put(int key, byte[] value) {
+    public int put(int key, byte[] value) {
         stateLock.lock();
-        replicaState.insert(key, value);
+        int ret = replicaState.insert(key, value);
         stateLock.unlock();
+        return ret;
     }
 
     public byte[] get(int key){
@@ -507,6 +508,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         stateLock.lock();
         int size = replicaState.size();
         stateLock.unlock();
+        // replicaState.printVertical();
         return size;
     }
 
