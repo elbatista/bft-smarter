@@ -3,55 +3,70 @@ package bftsmart.demo.map.optimizedstatetransfer;
 import java.io.IOException;
 import java.util.Random;
 import java.util.stream.IntStream;
-// import org.apache.commons.lang3.RandomStringUtils;
 import bftsmart.demo.map.MapMessage;
 import bftsmart.demo.map.MapRequestType;
 import bftsmart.tom.ServiceProxy;
+import bftsmart.tom.util.Storage;
 
 public class MapClient {
 	
 	ServiceProxy serviceProxy;
-	private int valSize, numOp, clientId, skiplistSize;
+	private int valSize, numOp, clientId, skiplistSize, myId;
+	Random rand = new Random();
 
-	public MapClient(int clientId, int numOp, int valSize, int skiplistSize) {
+	public MapClient(int clientId, int numOp, int valSize, int skiplistSize, boolean populate, int totalCli) {
 		serviceProxy = new ServiceProxy(clientId);
+		this.myId = clientId;
 		this.valSize = valSize;
 		this.numOp = numOp;
 		this.clientId = clientId;
 		this.skiplistSize = skiplistSize;
-		start();
+		if(populate)
+			populate(totalCli);
+		else
+			start();
+	}
+
+	private int[] calculateKeyRange(int totalKeys, int processId, int totalProcesses) {
+        int baseSize = totalKeys / totalProcesses;
+        int remainder = totalKeys % totalProcesses;
+
+        int start = processId * baseSize + Math.min(processId, remainder);
+        int end = start + baseSize + (processId < remainder ? 1 : 0);
+
+        return new int[]{start, end};
+    }
+
+	private void populate(int totalCli){
+		int[] range = calculateKeyRange(skiplistSize, myId-1000 , totalCli);
+        System.out.println("Process " + myId + " inserts range " + range[0] + " to " + (range[1]-1));
+
+
+		long startTime = System.currentTimeMillis();
+		for(int i = range[0]; i <= (range[1]-1); i++){
+			put(i, Storage.generateRandValue(rand, valSize));
+		}
+		int size = size();
+		close();
+		System.out.println("Total time to populate state on servers: " + (System.currentTimeMillis() - startTime) + " ms");
+		System.out.println("MapSize: " + size + " elements of size " + valSize + "bytes (" +  Storage.convertBytes(size*valSize) + ")");
 	}
 
 	private void start(){
-		Random rand = new Random();
 		IntStream ints = rand.ints(numOp, 0, skiplistSize);
 		PerformanceMetrics metrics = new PerformanceMetrics(valSize, clientId);
+		
+		
 
 		long startTime = System.currentTimeMillis();
 		ints.forEach( i -> {
-			// 50% get
-			// 30% insert
-			// 10% delete
-			// 10% size
-			// int perc = rand.nextInt(100); 
-
 			long latIni = System.currentTimeMillis();
-			// if (perc < 80) { // 50%
+			int chance = rand.nextInt(100); // 0 a 99
+			if (chance < 80) 
 				get(i);
-				// System.out.println("Get on "+i);
-			// }
-			// else if (perc < 80) { // 30%
-			// 	put(i, generateRandValue(rand));
-			// } 
-			// else if (perc < 90) { // 10%
-			// 	remove(i);
-			// } 
-			// else { // 10%
-				// put(i, generateRandValue());
-				// put(i, (i+"").getBytes());
-				// System.out.println("Put on "+i);
+			else
+				put(i, Storage.generateRandValue(rand, valSize));
 
-			// }
 			metrics.storeLatency(System.currentTimeMillis() - latIni);
 			metrics.storeTP();
 		});
@@ -93,7 +108,7 @@ public class MapClient {
 			return null;
 		}
 
-		if (rep.length == 0) {
+		if (rep == null || rep.length == 0) {
 			return null;
 		}
 		try {
@@ -163,7 +178,10 @@ public class MapClient {
 		int numOp = Integer.parseInt(args[1]);
 		int valsize = Integer.parseInt(args[2]);
 		int skiplistSize = Integer.parseInt(args[3]);
-		new MapClient(clientId, numOp, valsize, skiplistSize);
+		boolean populate = Boolean.valueOf(args[4]);
+		int totalCli = Integer.parseInt(args[5]);
+
+		new MapClient(clientId, numOp, valsize, skiplistSize, populate, totalCli);
 	}
 
 }

@@ -2,7 +2,10 @@ package bftsmart.demo.map;
 
 import java.io.IOException;
 import java.util.*;
+import java.util.stream.IntStream;
+import bftsmart.demo.map.optimizedstatetransfer.PerformanceMetrics;
 import bftsmart.tom.ServiceProxy;
+import bftsmart.tom.util.Storage;
 
 public class MapClient<K, V> implements Map<K, V>{
 	
@@ -184,8 +187,6 @@ public class MapClient<K, V> implements Map<K, V>{
 		throw new UnsupportedOperationException("Not supported yet.");
 	}
 
-
-
 	public static void main(String[] args) {
 		if(args.length < 2) {
 			System.out.println("Usage: demo.map.MapClient <client id> <#operations>");
@@ -194,14 +195,31 @@ public class MapClient<K, V> implements Map<K, V>{
 		int clientId = Integer.parseInt(args[0]);
 		int numOp = Integer.parseInt(args[1]);
 		int valsize = Integer.parseInt(args[2]);
-		int skiplistSize = Integer.parseInt(args[3]);
-		MapClient<Integer, String> map = new MapClient<>(clientId);
+		int mapSize = Integer.parseInt(args[3]);
+		MapClient<Integer, byte[]> map = new MapClient<>(clientId);
 
-		System.out.println("Will exec "+numOp + "inserts");
-		for(int i=0; i<numOp; i++){
-			map.put(i, "Val"+i);
-		}
+		Random rand = new Random();
+		IntStream ints = rand.ints(numOp, 0, mapSize);
+		PerformanceMetrics metrics = new PerformanceMetrics(valsize, clientId);
 
+		long startTime = System.currentTimeMillis();
+		ints.forEach( i -> {
+			long latIni = System.currentTimeMillis();
+			int chance = rand.nextInt(100); // 0 a 99
+			if (chance < 80) 
+				map.get(i);
+			else
+				map.put(i, Storage.generateRandValue(rand, valsize));
+				
+			metrics.storeLatency(System.currentTimeMillis() - latIni);
+			metrics.storeTP();
+		});
+
+		long endTime = System.currentTimeMillis();
+		metrics.writeLatenciesToFile();
+		metrics.writeTPToFile();
+		System.out.println("Total time: " + (endTime - startTime) + " ms");
+		System.out.println("Avg latency: " + metrics.getAvgLatency());
 		System.out.println("MapSize: " + map.size());
 		map.close();
 	}

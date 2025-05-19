@@ -35,6 +35,13 @@ public class OSTApplicationState extends DefaultApplicationState {
     private transient int version;
     private transient int skipListSize;
 
+    public OSTApplicationState(){
+        super();
+        clusters = new ArrayList<>();
+        version = -1;
+        skipListSize = -1;
+    }
+
     public OSTApplicationState(CommandsInfo[] messageBatches, int lastCheckpointCID, int lastCID, byte[] stateHash, int pid, 
     TreeMap<Integer, TOMMessage> lastReplies, byte[] lastRepliesHash, ArrayList<Cluster> clusters, int version, int skipListSize) {
         super(messageBatches, lastCheckpointCID, lastCID, null, stateHash, pid, lastReplies, lastRepliesHash);

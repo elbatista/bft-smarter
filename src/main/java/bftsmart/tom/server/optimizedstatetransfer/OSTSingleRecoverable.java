@@ -40,8 +40,8 @@ import bftsmart.tom.core.messages.TOMMessage;
 import bftsmart.tom.server.Recoverable;
 import bftsmart.tom.server.SingleExecutable;
 import bftsmart.tom.server.defaultservices.CommandsInfo;
-import bftsmart.tom.server.defaultservices.DefaultApplicationState;
 import bftsmart.tom.server.defaultservices.StateLog;
+import bftsmart.tom.util.Storage;
 import bftsmart.tom.util.TOMUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -63,6 +63,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     private TOMConfiguration config;
     private ServerViewController controller;
     private int checkpointPeriod, valueSize, skiplistSize;
+    private boolean populateState;
 
     private ReentrantLock logLock = new ReentrantLock();
     private ReentrantLock stateLock = new ReentrantLock();
@@ -77,9 +78,10 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
     private ClientsManager clientsManager;
     
-    public OSTSingleRecoverable(int valueSize, int skiplistSize) {
+    public OSTSingleRecoverable(int valueSize, int skiplistSize, boolean populateState) {
         this.valueSize = valueSize;
         this.skiplistSize = skiplistSize;
+        this.populateState = populateState;
     }
     
     @Override
@@ -188,7 +190,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     public ApplicationState getState(int cid, boolean sendState, int sender, OSTSMMessage msg) {
         logLock.lock();
 
-        if(msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0) {
+        if(msg != null && msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0) {
             ApplicationState ret = getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, false);
             logLock.unlock();
             return ret;
@@ -198,12 +200,12 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
         boolean byz = config.getByantineReplica() == controller.getStaticConf().getProcessId();
 
-        ApplicationState ret = (cid > -1 ? getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, byz) : new DefaultApplicationState());
+        ApplicationState ret = (cid > -1 ? getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, byz) : new OSTApplicationState());
 
         // Only will send a state if I have a proof for the last logged decision/consensus
         //TODO: I should always make sure to have a log with proofs, since this is a result
         // of not storing anything after a checkpoint and before logging more requests        
-        if (ret == null || (config.isBFT() && ret.getCertifiedDecision(this.controller) == null)) ret = new DefaultApplicationState();
+        if (ret == null || (config.isBFT() && ret.getCertifiedDecision(this.controller) == null)) ret = new OSTApplicationState();
 
         logger.info("Getting log until CID " + cid + ", null: " + (ret == null));
         logLock.unlock();
@@ -484,11 +486,16 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
 
     // Methods bellow expose an interface to the application level to access the state (the skiplist)
-    public int put(int key, byte[] value) {
+    public byte[] put(int key, byte[] value) {
         stateLock.lock();
-        int ret = replicaState.insert(key, value);
+
+        // TODO:
+        // corrigir aqui quando solucionar o bug 
+        // dos checkpoints / versoes
+        // int ret = replicaState.insert(key, value);
+        byte[] valueret = replicaState.find(key);
         stateLock.unlock();
-        return ret;
+        return valueret;
     }
 
     public byte[] get(int key){
@@ -514,16 +521,25 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
     public void initReplicaState(){
 
+        if(!populateState) return;
+
         Random rand = new Random(config.getSVCSkipListSeed());
 
         logger.info("Populating replica state (SkipList)");
 
+        long ini = System.currentTimeMillis();
         for (int i = 0; i < skiplistSize; i++){
-            replicaState.insert(i, generateRandValue(rand));
+            replicaState.insert(i, Storage.generateRandValue(rand, valueSize));
         }
 
-        logger.info("Done populating replica state. Size: " +replicaState.size());
-
+        logger.info("Done populating replica state. Took " + (System.currentTimeMillis() - ini) );
+        logger.info("There are " + replicaState.size() + " elements of " + valueSize + " bytes each");
+        logger.info("Total Size: " + Storage.convertBytes(replicaState.size() * valueSize));
+        logger.info("Curr Version: " + replicaState.getCurrentVersion());
+        logger.info("Skiplist height: " + replicaState.getHeight());
+        logger.info("Cluster level: " + config.getSVCSkipListClusterLevel());
+        logger.info("Total clusters in curr version: " + replicaState.getTotalClusters());
+        
         try {
             PrintWriter printerOut = new PrintWriter("/home/elia/bft-smarter/files/InitStateRep"+controller.getStaticConf().getProcessId());
             printerOut.println("State size: " + replicaState.size());
@@ -533,12 +549,6 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             ex.printStackTrace();
         }
 
-    }
-
-    private byte[] generateRandValue(Random rand) {
-        byte[] value = new byte[valueSize];
-        rand.nextBytes(value);
-        return value;
     }
 
 }

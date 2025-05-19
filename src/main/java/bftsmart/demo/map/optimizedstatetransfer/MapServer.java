@@ -13,8 +13,8 @@ public class MapServer extends OSTSingleRecoverable {
 
 	private Logger logger;
 	
-	public MapServer(int id, int valueSize, int skiplistSize) {
-		super(valueSize, skiplistSize);
+	public MapServer(int id, int valueSize, int skiplistSize, boolean populateState) {
+		super(valueSize, skiplistSize, populateState);
 		logger = Logger.getLogger(MapServer.class.getName());
 		new ServiceReplica(id, this, this);
 	}
@@ -27,7 +27,8 @@ public class MapServer extends OSTSingleRecoverable {
 		new MapServer(
 			Integer.parseInt(args[0]), 
 			Integer.parseInt(args[1]), 
-			Integer.parseInt(args[2])
+			Integer.parseInt(args[2]),
+			Boolean.parseBoolean(args[3])
 		);
 	}
 
@@ -42,7 +43,7 @@ public class MapServer extends OSTSingleRecoverable {
 				case PUT:
 					//System.out.println("Received PUT request");
 					// System.out.println("Received PUT - Key: " + request.getKey() + " Value: " + new String(request.getValue()));
-					int putRet = put(request.getKey(), request.getValue());
+					byte [] putRet = put(request.getKey(), request.getValue());
 					response.setValue(putRet);
 					return MapMessage.toBytes(response);
 				case REMOVE:

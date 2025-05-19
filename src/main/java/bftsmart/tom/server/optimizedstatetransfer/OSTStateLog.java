@@ -21,6 +21,7 @@ import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.SVCSki
 import bftsmart.tom.server.defaultservices.CommandsInfo;
 import bftsmart.tom.server.defaultservices.StateLog;
 import java.util.ArrayList;
+import java.util.Arrays;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -57,9 +58,14 @@ public class OSTStateLog extends StateLog {
 
         int lastCID = -1;
         int version = lastVersion-1;
+        if (version < 0) version = replicaState.getCurrentVersion();
+
         ArrayList<Cluster> clusters;
 
-        if (cid >= getLastCheckpointCID() && cid <= getLastCID()) {
+        if (
+            (cid >= getLastCheckpointCID() && cid <= getLastCID()) ||
+            (msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0)
+        ) {
             
     	    logger.info("Constructing ApplicationState up until CID " + cid);
 
@@ -74,9 +80,13 @@ public class OSTStateLog extends StateLog {
             lastCID = cid;
 
             if(msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0){
-                logger.info("Cluster refetch request received: " + msg.getInvalidClusters().size() + " invalid clusters for version " + version);
                 version = msg.getVersion();
+                logger.info("Cluster refetch request received: " + msg.getInvalidClusters().size() + " invalid clusters for version " + version);
+                
                 clusters = replicaState.getClusters(version, -1, -1, msg.getInvalidClusters());
+                for(Cluster c : clusters){
+                    logger.info("trusted root hash for cluster " + c.getIndex() + " is " + Arrays.toString(c.getTrustedRootHash()));
+                }
             }
             else {
                 int total = replicaState.getTotalClusters(version);

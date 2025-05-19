@@ -1,9 +1,9 @@
 #!/bin/bash
 
 experiments=(1)
-clevels=(5) #3 4 5 6 7 8 9 10)
-valsizes=(64)
-sizes=(100000)
+clevels=(9) #3 4 5 6 7 8 9 10)
+valsizes=(1024)
+sizes=(1500000)
 replicas=(4) #1 2 3 4 5)
 basedir=~/bft-smarter;
 

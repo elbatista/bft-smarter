@@ -25,7 +25,6 @@ import java.util.TimerTask;
 import java.util.TreeMap;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.Random;
-
 import bftsmart.consensus.messages.ConsensusMessage;
 import bftsmart.consensus.messages.MessageFactory;
 import bftsmart.reconfiguration.views.View;
@@ -39,7 +38,6 @@ import bftsmart.tom.util.TOMUtil;
 import bftsmart.consensus.Consensus;
 import bftsmart.consensus.Epoch;
 import bftsmart.tom.leaderchange.CertifiedDecision;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -55,8 +53,10 @@ public class StandardStateManager extends StateManager {
     private int replica;
     private ReentrantLock lockTimer = new ReentrantLock();
     private Timer stateTimer = null;
-    private final static long INIT_TIMEOUT = 40000;
+    private final static long INIT_TIMEOUT = 60000;
     private long timeout = INIT_TIMEOUT;
+    private long stateTransferIni;
+    private boolean askedToByz = false;
 
     @Override
     public void init(TOMLayer tomLayer, DeliveryThread dt) {
@@ -95,11 +95,18 @@ public class StandardStateManager extends StateManager {
 
         changeReplica(); // always ask the complete state to a different replica
 
+        if(SVController.getStaticConf().getByantineReplica() > -1 && !askedToByz){
+            replica = SVController.getStaticConf().getByantineReplica();
+            askedToByz = true;
+        }
+
         SMMessage smsg = new StandardSMMessage(SVController.getStaticConf().getProcessId(),
                 waitingCID, TOMUtil.SM_REQUEST, replica, null, null, -1, -1);
         tomLayer.getCommunication().send(SVController.getCurrentViewOtherAcceptors(), smsg);
 
         logger.info("I just sent a request to the other replicas for the state up to CID " + waitingCID);
+        
+        stateTransferIni = System.currentTimeMillis();
 
         TimerTask stateTask = new TimerTask() {
             public void run() {
@@ -130,6 +137,9 @@ public class StandardStateManager extends StateManager {
     @Override
     public void SMRequestDeliver(SMMessage msg, boolean isBFT) {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
+            
+            long iniTime = System.currentTimeMillis();
+
             StandardSMMessage stdMsg = (StandardSMMessage) msg;
             boolean sendState = stdMsg.getReplica() == SVController.getStaticConf().getProcessId();
 
@@ -147,7 +157,7 @@ public class StandardStateManager extends StateManager {
 
             logger.info("Sending state...");
             tomLayer.getCommunication().send(targets, smsg);
-            logger.info("Sent");
+            logger.info("Sent to " + msg.getSender() + " in " + (System.currentTimeMillis() - iniTime) + "ms");
         }
     }
 
@@ -184,6 +194,8 @@ public class StandardStateManager extends StateManager {
                     currentRegency = tomLayer.getSynchronizer().getLCManager().getLastReg();
                     currentView = SVController.getCurrentView();
                 }
+
+                logger.info("Time to receive state from replica "  + msg.getSender() + ": " + (System.currentTimeMillis()-stateTransferIni));
 
                 if (msg.getSender() == replica && msg.getState().getSerializedState() != null) {
                     logger.debug("Expected replica sent state. Setting it to state");
@@ -277,6 +289,7 @@ public class StandardStateManager extends StateManager {
                         dt.pauseDecisionDelivery();
                         waitingCID = -1;
                         dt.update(state);
+                        logger.info("State transfer took " + (System.currentTimeMillis()-stateTransferIni) + "ms");
 
                         if (!appStateOnly && execManager.stopped()) {
                             Queue<ConsensusMessage> stoppedMsgs = execManager.getStoppedMsgs();

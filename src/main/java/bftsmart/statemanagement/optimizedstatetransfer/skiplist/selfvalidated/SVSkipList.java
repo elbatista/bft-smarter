@@ -146,6 +146,7 @@ public class SVSkipList extends VSkipList {
                 // If key found, update the value and we are done...
                 if(search_node.getVersion() == currentVersion){
                     search_node.setValue(value);
+                    search_node.setHash(md.digest(search_node.getBytes()));
                     return 1;
                 }
 

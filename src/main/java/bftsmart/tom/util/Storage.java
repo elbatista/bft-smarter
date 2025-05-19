@@ -15,6 +15,7 @@ limitations under the License.
 */
 package bftsmart.tom.util;
 
+import java.util.Random;
 
 public class Storage {
     
@@ -122,4 +123,27 @@ public class Storage {
         int index = (int) (percentile * values.length);
         return values[index];
     }
+
+    public static String convertBytes(long bytes) {
+        double kb = bytes / 1024.0;
+        double mb = kb / 1024.0;
+        double gb = mb / 1024.0;
+
+        if (gb >= 1) {
+            return String.format("%.2f GB", gb);
+        } else if (mb >= 1) {
+            return String.format("%.2f MB", mb);
+        } else if (kb >= 1) {
+            return String.format("%.2f KB", kb);
+        } else {
+            return String.format("%d Bytes", bytes);
+        }
+    }
+
+    public static byte[] generateRandValue(Random rand, int size) {
+        byte[] value = new byte[size];
+        rand.nextBytes(value);
+        return value;
+    }    
+
 }

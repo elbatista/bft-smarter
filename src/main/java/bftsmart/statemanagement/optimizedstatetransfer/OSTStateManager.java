@@ -27,6 +27,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import bftsmart.consensus.messages.ConsensusMessage;
 import bftsmart.consensus.messages.MessageFactory;
 import bftsmart.reconfiguration.views.View;
+import bftsmart.statemanagement.ApplicationState;
 import bftsmart.statemanagement.SMMessage;
 import bftsmart.tom.core.DeliveryThread;
 import bftsmart.tom.core.TOMLayer;
@@ -51,9 +52,10 @@ public class OSTStateManager extends StateManager {
     // private int replica;
     private ReentrantLock lockTimer = new ReentrantLock();
     private Timer stateTimer = null;
-    private final static long INIT_TIMEOUT = 40000;
+    private final static long INIT_TIMEOUT = 120000;
     private long timeout = INIT_TIMEOUT;
     private int allClustersValid = 0;
+    private long stateTransferIni;
 
     @Override
     public void init(TOMLayer tomLayer, DeliveryThread dt) {
@@ -95,6 +97,7 @@ public class OSTStateManager extends StateManager {
         tomLayer.getCommunication().send(SVController.getCurrentViewOtherAcceptors(), smsg);
 
         logger.info("I just sent a request to the other replicas for the state up to CID " + waitingCID);
+        stateTransferIni = System.currentTimeMillis();
 
         TimerTask stateTask = new TimerTask() {
             public void run() {
@@ -125,28 +128,31 @@ public class OSTStateManager extends StateManager {
     @Override
     public void SMRequestDeliver(SMMessage msg, boolean isBFT) {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
-            OSTSMMessage ostMsg = (OSTSMMessage) msg;
+            // OSTSMMessage ostMsg = (OSTSMMessage) msg;
             // boolean sendState = stdMsg.getReplica() == SVController.getStaticConf().getProcessId();
+            
+            long iniTime = System.currentTimeMillis();
 
-            int sender = ostMsg.getSender();
+            int sender = msg.getSender();
             OSTSingleRecoverable recoverer = (OSTSingleRecoverable) dt.getRecoverer();
 
-            OSTApplicationState thisState = (OSTApplicationState) recoverer.getState(ostMsg.getCID(), true, sender, ostMsg);
+            ApplicationState thisState = recoverer.getState(msg.getCID(), true, sender, (msg instanceof OSTSMMessage ? ((OSTSMMessage)msg) : null));
             if (thisState == null) {
 
                 logger.warn("For some reason, I am sending a void state");
-                thisState = (OSTApplicationState) recoverer.getState(-1, true, sender, null);
+                thisState = recoverer.getState(-1, true, sender, null);
             }
 
-            int[] targets = {sender};
             SMMessage smsg = new OSTSMMessage(SVController.getStaticConf().getProcessId(),
-                    msg.getCID(), TOMUtil.SM_REPLY, -1, thisState, SVController.getCurrentView(),
-                    tomLayer.getSynchronizer().getLCManager().getLastReg(), tomLayer.execManager.getCurrentLeader(),
-                    thisState.getClusters(), thisState.getVersion(), thisState.getSkipListSize());
+            msg.getCID(), TOMUtil.SM_REPLY, -1, thisState, SVController.getCurrentView(),
+            tomLayer.getSynchronizer().getLCManager().getLastReg(), tomLayer.execManager.getCurrentLeader(),
+            ((OSTApplicationState)thisState).getClusters(), ((OSTApplicationState)thisState).getVersion(), ((OSTApplicationState)thisState).getSkipListSize());
+
+            int[] targets = {sender};
 
             logger.info("Sending state...");
             tomLayer.getCommunication().send(targets, smsg);
-            logger.info("Sent " + ((OSTSMMessage)smsg).getClusters().size() + " clusters to " + sender);
+            logger.info("Sent " + ((OSTSMMessage)smsg).getClusters().size() + " clusters to " + sender + " in " + (System.currentTimeMillis() - iniTime) + "ms");
         }
     }
 
@@ -188,6 +194,8 @@ public class OSTStateManager extends StateManager {
 
                 if(state == null) state = (OSTApplicationState) msg.getState();
 
+                logger.info("Time to receive state from replica "  + msg.getSender() + ": " + (System.currentTimeMillis()-stateTransferIni));
+
                 // if (msg.getSender() == replica && msg.getState().getSerializedState() != null) {
                 //     logger.debug("Expected replica sent state. Setting it to state");
                 //     state = msg.getState();
@@ -196,11 +204,18 @@ public class OSTStateManager extends StateManager {
                 //     }
                 // }
 
+                if(ostMsg.getClusters().isEmpty()){
+                    logger.info("Received state with no clusters from " + msg.getSender() + " (???). Strange ... retrying !");
+                    lockTimer.unlock();
+                    return;
+                }
+
                 List<Integer> invalidClusters = processAndValidateClusters(ostMsg);
                 
                 if(!invalidClusters.isEmpty()) {
                     logger.info("Received invalid clusters from " + msg.getSender() + ": " + invalidClusters);
                     refetchClusters(invalidClusters, ostMsg);
+                    lockTimer.unlock();
                     return;
                 }
 
@@ -209,9 +224,7 @@ public class OSTStateManager extends StateManager {
                 // senderStates.put(msg.getSender(), msg.getState());
 
                 if (receivedAllClusters(ostMsg.getVersion(), ostMsg.getSkipListSize()) ) {
-                    
                     // ApplicationState otherReplicaState = getOtherReplicaState();
-
                     // int haveState = 0;
                     // if (state != null) {
                     //     byte[] hash = null;
@@ -296,6 +309,9 @@ public class OSTStateManager extends StateManager {
                         dt.pauseDecisionDelivery();
                         waitingCID = -1;
                         dt.update(state);
+
+                        logger.info("State transfer took " + (System.currentTimeMillis()-stateTransferIni) + "ms");
+
 
                         if (!appStateOnly && execManager.stopped()) {
                             Queue<ConsensusMessage> stoppedMsgs = execManager.getStoppedMsgs();

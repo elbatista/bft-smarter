@@ -16,6 +16,7 @@ limitations under the License.
 package bftsmart.tom.core;
 
 import bftsmart.consensus.Decision;
+import bftsmart.demo.map.MapServer;
 import bftsmart.reconfiguration.ServerViewController;
 import bftsmart.statemanagement.ApplicationState;
 import bftsmart.tom.MessageContext;
@@ -238,7 +239,10 @@ public final class DeliveryThread extends Thread {
 				// if (tomLayer.getLastExec() == -1)
 				if (init) {
 
-					if(recoverer instanceof OSTSingleRecoverable) ((OSTSingleRecoverable)recoverer).initReplicaState();
+					if(recoverer instanceof OSTSingleRecoverable) 
+						((OSTSingleRecoverable)recoverer).initReplicaState();
+					if(recoverer instanceof MapServer)
+						((MapServer)recoverer).initReplicaState();
 					
 					logger.info(
 									  "\n\t\t###################################"

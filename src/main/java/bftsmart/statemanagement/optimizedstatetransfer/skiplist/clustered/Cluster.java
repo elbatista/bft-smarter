@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.basic.Node;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated.SVNode;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated.SVSkipList;
@@ -21,6 +23,7 @@ public class Cluster {
     private ArrayList<ArrayList<ProofNode>> proof;
     private SVNode[] auxPointers, auxPointersLeft;
     private MessageDigest md;
+    private Logger logger = LoggerFactory.getLogger(this.getClass());
 
     public ArrayList<ArrayList<ProofNode>> getProof() {
         return proof;
@@ -256,7 +259,20 @@ public class Cluster {
         .computeHashRecursivelly(delimiter, version, true);
         // validate the proof
         byte [] rootHash = calcProofHashes(proofRoot, version);
-        return rootHash != null && trustedRootHash!= null && Arrays.equals(rootHash, trustedRootHash);
+
+        boolean valid = rootHash != null && trustedRootHash!= null && Arrays.equals(rootHash, trustedRootHash);
+
+        if(!valid){
+            if(rootHash == null) logger.info("rootHash is null");
+            if(trustedRootHash == null) logger.info("trustedRootHash is null");
+            if(!Arrays.equals(rootHash, trustedRootHash)) {
+                logger.info("trustedRootHash different from rootHash, version " + 0);
+                logger.info("Calculated roothash is " + Arrays.toString(rootHash));
+                logger.info("trustedRootHash is " + Arrays.toString(trustedRootHash));
+            }
+        }
+
+        return valid;
     }
 
     private byte[] calcProofHashes(ProofNode node, int version) {
@@ -402,6 +418,7 @@ public class Cluster {
     }
     public void corrupt() {
         getFirst().setValue("Byzantine value".getBytes());
+        logger.info("Byzantine replica just corrupted value on cluster "+ getIndex());
     }
 
 }
