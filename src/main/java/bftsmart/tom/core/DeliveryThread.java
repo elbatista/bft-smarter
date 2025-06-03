@@ -243,6 +243,8 @@ public final class DeliveryThread extends Thread {
 						((OSTSingleRecoverable)recoverer).initReplicaState();
 					if(recoverer instanceof MapServer)
 						((MapServer)recoverer).initReplicaState();
+					if(recoverer instanceof bftsmart.demo.map.durability.MapServer)
+						((bftsmart.demo.map.durability.MapServer)recoverer).initReplicaState();
 					
 					logger.info(
 									  "\n\t\t###################################"

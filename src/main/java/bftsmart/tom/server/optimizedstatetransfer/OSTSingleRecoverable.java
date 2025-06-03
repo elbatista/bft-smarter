@@ -63,6 +63,10 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     private TOMConfiguration config;
     private ServerViewController controller;
     private int checkpointPeriod, valueSize, skiplistSize;
+    public int getValueSize() {
+        return valueSize;
+    }
+
     private boolean populateState;
 
     private ReentrantLock logLock = new ReentrantLock();
@@ -77,11 +81,14 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     private StateManager stateManager;
 
     private ClientsManager clientsManager;
+
+    private int clusterLevel = 1;
     
-    public OSTSingleRecoverable(int valueSize, int skiplistSize, boolean populateState) {
+    public OSTSingleRecoverable(int valueSize, int skiplistSize, boolean populateState, int clusterLevel) {
         this.valueSize = valueSize;
         this.skiplistSize = skiplistSize;
         this.populateState = populateState;
+        this.clusterLevel = clusterLevel;
     }
     
     @Override
@@ -187,27 +194,14 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         throw new UnsupportedOperationException("Not supported. OSTSingleRecoverable should be used with getState(int cid, boolean sendState, int sender) instead.");
     }
 
-    public ApplicationState getState(int cid, boolean sendState, int sender, OSTSMMessage msg) {
+    public ApplicationState getState(OSTSMMessage msg) {
         logLock.lock();
-
-        if(msg != null && msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0) {
-            ApplicationState ret = getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, false);
-            logLock.unlock();
-            return ret;
-        }
-
-        logger.info("Received getState request for CID " + cid);
-
-        boolean byz = config.getByantineReplica() == controller.getStaticConf().getProcessId();
-
-        ApplicationState ret = (cid > -1 ? getLog().getApplicationState(cid, replicaState, config.getN()-1, sender, msg, byz) : new OSTApplicationState());
-
-        // Only will send a state if I have a proof for the last logged decision/consensus
-        //TODO: I should always make sure to have a log with proofs, since this is a result
-        // of not storing anything after a checkpoint and before logging more requests        
-        if (ret == null || (config.isBFT() && ret.getCertifiedDecision(this.controller) == null)) ret = new OSTApplicationState();
-
-        logger.info("Getting log until CID " + cid + ", null: " + (ret == null));
+        OSTApplicationState ret = getLog().getApplicationState(
+            replicaState, 
+            config.getN()-1, 
+            msg, 
+            controller.getStaticConf().getByantineReplica() == controller.getStaticConf().getProcessId()
+        );
         logLock.unlock();
         return ret;
     }
@@ -230,7 +224,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             
             lastCID = state.getLastCID();
 
-            logger.debug("I'm going to update myself from CID "
+            logger.info("I'm going to update myself from CID "
                     + lastCheckpointCID + " to CID " + lastCID);
 
             stateLock.lock();
@@ -293,7 +287,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             config.getSVCSkipListProb(), 
             config.getSVCSkipListSeed(), 
             config.getSVCSkipListMaxV(), 
-            config.getSVCSkipListClusterLevel()
+            clusterLevel
         );
 
         if (log == null) {
@@ -356,7 +350,10 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     }
 
 
-    public boolean rebuildAndValidateSkipList(ArrayList<Cluster> clusters, int version, int skipListSize) {
+    public boolean rebuildAndValidateSkipList(OSTApplicationState state) {
+        ArrayList<Cluster> clusters = state.getClusters();
+        int version = state.getVersion();
+        int skipListSize = state.getSkipListSize();
         Collections.sort(clusters, Comparator.comparingInt(Cluster::getIndex));
         int skipListHeight = clusters.get(0).getHeight();
         addSentinelsToLastCluster(clusters.get(clusters.size()-1), skipListHeight, version);
@@ -431,7 +428,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             config.getSVCSkipListProb(), 
             config.getSVCSkipListSeed(), 
             config.getSVCSkipListMaxV(), 
-            config.getSVCSkipListClusterLevel(),
+            clusterLevel,
             head, tail, version, skipListHeight, skipListSize
         );
         replicaState.computeHashes();
@@ -488,14 +485,9 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
     // Methods bellow expose an interface to the application level to access the state (the skiplist)
     public byte[] put(int key, byte[] value) {
         stateLock.lock();
-
-        // TODO:
-        // corrigir aqui quando solucionar o bug 
-        // dos checkpoints / versoes
-        // int ret = replicaState.insert(key, value);
-        byte[] valueret = replicaState.find(key);
+        replicaState.insert(key, value);
         stateLock.unlock();
-        return valueret;
+        return value;
     }
 
     public byte[] get(int key){
@@ -537,7 +529,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         logger.info("Total Size: " + Storage.convertBytes(replicaState.size() * valueSize));
         logger.info("Curr Version: " + replicaState.getCurrentVersion());
         logger.info("Skiplist height: " + replicaState.getHeight());
-        logger.info("Cluster level: " + config.getSVCSkipListClusterLevel());
+        logger.info("Cluster level: " + clusterLevel);
         logger.info("Total clusters in curr version: " + replicaState.getTotalClusters());
         
         try {
@@ -549,6 +541,10 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             ex.printStackTrace();
         }
 
+    }
+
+    public int getClusterLevel(){
+        return clusterLevel;
     }
 
 }

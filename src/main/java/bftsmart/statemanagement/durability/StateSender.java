@@ -19,16 +19,15 @@ import java.io.IOException;
 import java.io.ObjectOutputStream;
 import java.io.OutputStream;
 import java.net.Socket;
-
 import bftsmart.statemanagement.ApplicationState;
+import bftsmart.tom.server.optimizedstatetransfer.OSTApplicationState;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 public class StateSender implements Runnable {
 
-        private Logger logger = LoggerFactory.getLogger(this.getClass());
-    
+    private Logger logger = LoggerFactory.getLogger(this.getClass());
 	private final Socket socket;
 	private ApplicationState state;
 	
@@ -50,8 +49,8 @@ public class StateSender implements Runnable {
 			logger.debug("Sent state in different socket");
 			oos.close();
 			socket.close();
+			if(state instanceof OSTApplicationState) logger.info("Sent {} clusters", ((OSTApplicationState)state).getClusters().size());
 		} catch (IOException e) {
-			// TODO Auto-generated catch block
 			logger.error("Could not send state",e);
 		}
 	}

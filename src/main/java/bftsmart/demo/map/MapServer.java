@@ -15,10 +15,10 @@ import java.util.logging.Level;
 import java.util.logging.Logger;
 import bftsmart.tom.MessageContext;
 import bftsmart.tom.ServiceReplica;
-import bftsmart.tom.server.defaultservices.DefaultSingleRecoverable;
+import bftsmart.tom.server.defaultservices.DefaultSingleRecoverableSocket;
 import bftsmart.tom.util.Storage;
 
-public class MapServer extends DefaultSingleRecoverable {
+public class MapServer extends DefaultSingleRecoverableSocket {
 
 	private Map<Integer, byte[]> replicaMap;
 	private Logger logger;

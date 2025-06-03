@@ -51,12 +51,10 @@ public class OSTStateLog extends StateLog {
         newCheckpoint(null, null, lastCID);
     }
 
-    public OSTApplicationState getApplicationState(int cid, SVCSkipList replicaState, int numServers, int sender, OSTSMMessage msg, boolean byz) {
-
+    public OSTApplicationState getApplicationState(SVCSkipList replicaState, int numServers, OSTSMMessage msg, boolean byz) {
+        int cid = msg.getCID();
     	logger.info("CID requested: " + cid + ". Last checkpoint: " + getLastCheckpointCID() + ". Last CID: " + getLastCID());
         CommandsInfo[] batches = null;
-
-        int lastCID = -1;
         int version = lastVersion-1;
         if (version < 0) version = replicaState.getCurrentVersion();
 
@@ -77,22 +75,21 @@ public class OSTStateLog extends StateLog {
                 for (int i = 0; i < size; i++)
                     batches[i] = getMessageBatches()[i];
             }
-            lastCID = cid;
 
             if(msg.getInvalidClusters() != null && msg.getInvalidClusters().size() > 0){
                 version = msg.getVersion();
                 logger.info("Cluster refetch request received: " + msg.getInvalidClusters().size() + " invalid clusters for version " + version);
                 
                 clusters = replicaState.getClusters(version, -1, -1, msg.getInvalidClusters());
-                for(Cluster c : clusters){
-                    logger.info("trusted root hash for cluster " + c.getIndex() + " is " + Arrays.toString(c.getTrustedRootHash()));
-                }
+                // for(Cluster c : clusters){
+                //     logger.info("trusted root hash for cluster " + c.getIndex() + " is " + Arrays.toString(c.getTrustedRootHash()));
+                // }
             }
             else {
                 int total = replicaState.getTotalClusters(version);
                 logger.info("Total clusters: " + total + " for version " + (version));
                 int myid = id;
-                if(myid > sender) {
+                if(myid > msg.getSender()) {
                     myid--;
                 }
                 int rangeStart = (total / numServers) * myid;
@@ -103,12 +100,20 @@ public class OSTStateLog extends StateLog {
 
             if(byz) clusters.get(0).corrupt();
 
-            return new OSTApplicationState(batches, getLastCheckpointCID(), lastCID,
-                    getStateHash(), id, getLastReplies(), getLastRepliesHash(), clusters, version, replicaState.size(version));
+            return new OSTApplicationState(
+                batches, 
+                getLastCheckpointCID(), 
+                cid,
+                id, 
+                getLastReplies(), 
+                getLastRepliesHash(), 
+                clusters, 
+                version, 
+                replicaState.size(version)
+            );
 
         }
         else return null;
     }
-
 
 }

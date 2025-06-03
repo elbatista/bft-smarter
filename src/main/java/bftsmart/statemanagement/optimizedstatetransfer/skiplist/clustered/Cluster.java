@@ -262,15 +262,15 @@ public class Cluster {
 
         boolean valid = rootHash != null && trustedRootHash!= null && Arrays.equals(rootHash, trustedRootHash);
 
-        if(!valid){
-            if(rootHash == null) logger.info("rootHash is null");
-            if(trustedRootHash == null) logger.info("trustedRootHash is null");
-            if(!Arrays.equals(rootHash, trustedRootHash)) {
-                logger.info("trustedRootHash different from rootHash, version " + 0);
-                logger.info("Calculated roothash is " + Arrays.toString(rootHash));
-                logger.info("trustedRootHash is " + Arrays.toString(trustedRootHash));
-            }
-        }
+        // if(!valid){
+        //     if(rootHash == null) logger.info("rootHash is null");
+        //     if(trustedRootHash == null) logger.info("trustedRootHash is null");
+        //     if(!Arrays.equals(rootHash, trustedRootHash)) {
+        //         logger.info("trustedRootHash different from rootHash, version " + 0);
+        //         logger.info("Calculated roothash is " + Arrays.toString(rootHash));
+        //         logger.info("trustedRootHash is " + Arrays.toString(trustedRootHash));
+        //     }
+        // }
 
         return valid;
     }

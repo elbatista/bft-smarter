@@ -16,23 +16,34 @@
 package bftsmart.statemanagement.optimizedstatetransfer;
 
 import bftsmart.statemanagement.StateManager;
+import bftsmart.statemanagement.durability.StateSenderServer;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.Cluster;
 import bftsmart.statemanagement.standard.StandardSMMessage;
+import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.net.UnknownHostException;
+import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Queue;
 import java.util.Timer;
 import java.util.TimerTask;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.ReentrantLock;
 import bftsmart.consensus.messages.ConsensusMessage;
 import bftsmart.consensus.messages.MessageFactory;
 import bftsmart.reconfiguration.views.View;
-import bftsmart.statemanagement.ApplicationState;
 import bftsmart.statemanagement.SMMessage;
 import bftsmart.tom.core.DeliveryThread;
 import bftsmart.tom.core.TOMLayer;
+import bftsmart.tom.server.defaultservices.CommandsInfo;
 import bftsmart.tom.server.optimizedstatetransfer.OSTApplicationState;
 import bftsmart.tom.server.optimizedstatetransfer.OSTSingleRecoverable;
+import bftsmart.tom.util.Storage;
 import bftsmart.tom.util.TOMUtil;
 import bftsmart.consensus.Consensus;
 import bftsmart.consensus.Epoch;
@@ -48,43 +59,31 @@ import org.slf4j.LoggerFactory;
 public class OSTStateManager extends StateManager {
 
     private Logger logger = LoggerFactory.getLogger(this.getClass());
-
-    // private int replica;
     private ReentrantLock lockTimer = new ReentrantLock();
+    private ReentrantLock clusters = new ReentrantLock();
+    private ReentrantLock lock = new ReentrantLock();
     private Timer stateTimer = null;
-    private final static long INIT_TIMEOUT = 120000;
+    private final static long INIT_TIMEOUT = 60000;
     private long timeout = INIT_TIMEOUT;
-    private int allClustersValid = 0;
     private long stateTransferIni;
+    private Thread stateThread = null;
+    private StateSenderServer stateServer = null;
+    private int SMRepliesReceived = 0;
+    private Semaphore sema = new Semaphore(0);
+    private AtomicBoolean stateInit = new AtomicBoolean(false);
+    private AtomicInteger statesRecv = new AtomicInteger(0);
+    private boolean allClustersValid = false;
+    private int refetch = 0;
+
+    int currentRegency = -1;
+    int currentLeader = -1;
+    View currentView = null;
+    CertifiedDecision currentProof = null;
 
     @Override
     public void init(TOMLayer tomLayer, DeliveryThread dt) {
-
         super.init(tomLayer, dt);
-
-        // changeReplica(); // initialize replica from which to ask the complete state
-
     }
-
-    // private void changeReplica() {
-
-    //     int[] processes = this.SVController.getCurrentViewOtherAcceptors();
-    //     Random r = new Random();
-
-    //     int pos;
-    //     do {
-    //         //pos = this.SVController.getCurrentViewPos(replica);
-    //         //replica = this.SVController.getCurrentViewProcesses()[(pos + 1) % SVController.getCurrentViewN()];
-
-    //         if (processes != null && processes.length > 1) {
-    //             pos = r.nextInt(processes.length);
-    //             replica = processes[pos];
-    //         } else {
-    //             replica = 0;
-    //             break;
-    //         }
-    //     } while (replica == SVController.getStaticConf().getProcessId());
-    // }
 
     @Override
     protected void requestState() {
@@ -92,12 +91,20 @@ public class OSTStateManager extends StateManager {
             tomLayer.requestsTimer.clearAll();
         }
 
-        SMMessage smsg = new OSTSMMessage(SVController.getStaticConf().getProcessId(),
-                waitingCID, TOMUtil.SM_REQUEST, -1, null, null, -1, -1,null, -1, -1);
+        SMMessage smsg = new OSTSMMessage(
+            SVController.getStaticConf().getProcessId(),
+            waitingCID, 
+            TOMUtil.SM_REQUEST, 
+            null, 
+            null,-1,-1,-1,null
+        );
+
         tomLayer.getCommunication().send(SVController.getCurrentViewOtherAcceptors(), smsg);
 
         logger.info("I just sent a request to the other replicas for the state up to CID " + waitingCID);
-        stateTransferIni = System.currentTimeMillis();
+        logger.info(LocalTime.now().toString());
+
+        if(refetch == 0) stateTransferIni = System.currentTimeMillis();
 
         TimerTask stateTask = new TimerTask() {
             public void run() {
@@ -115,12 +122,17 @@ public class OSTStateManager extends StateManager {
     @Override
     public void stateTimeout() {
         lockTimer.lock();
-        logger.debug("Timeout for the state trasnfer. Requesting again.");
+        logger.debug("Timeout for the state transfer. Requesting again.");
         if (stateTimer != null) {
             stateTimer.cancel();
         }
-        // changeReplica();
+        SMRepliesReceived=0;
         reset();
+        currentRegency = -1;
+        currentLeader = -1;
+        currentView = null;
+        currentProof = null;
+        refetch++;
         requestState();
         lockTimer.unlock();
     }
@@ -128,126 +140,111 @@ public class OSTStateManager extends StateManager {
     @Override
     public void SMRequestDeliver(SMMessage msg, boolean isBFT) {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
-            // OSTSMMessage ostMsg = (OSTSMMessage) msg;
-            // boolean sendState = stdMsg.getReplica() == SVController.getStaticConf().getProcessId();
             
-            long iniTime = System.currentTimeMillis();
+            logger.info("Received SM request from " + msg.getSender() + " for cid " + msg.getCID());
 
             int sender = msg.getSender();
-            OSTSingleRecoverable recoverer = (OSTSingleRecoverable) dt.getRecoverer();
+            
+            InetSocketAddress address = SVController.getCurrentView().getAddress(SVController.getStaticConf().getProcessId());
+            String myIp = address.getHostName();
+            int myId = SVController.getStaticConf().getProcessId();
+            int port = 4444 + myId;
 
-            ApplicationState thisState = recoverer.getState(msg.getCID(), true, sender, (msg instanceof OSTSMMessage ? ((OSTSMMessage)msg) : null));
-            if (thisState == null) {
+            address = new InetSocketAddress(myIp, port);
 
-                logger.warn("For some reason, I am sending a void state");
-                thisState = recoverer.getState(-1, true, sender, null);
-            }
-
-            SMMessage smsg = new OSTSMMessage(SVController.getStaticConf().getProcessId(),
-            msg.getCID(), TOMUtil.SM_REPLY, -1, thisState, SVController.getCurrentView(),
-            tomLayer.getSynchronizer().getLCManager().getLastReg(), tomLayer.execManager.getCurrentLeader(),
-            ((OSTApplicationState)thisState).getClusters(), ((OSTApplicationState)thisState).getVersion(), ((OSTApplicationState)thisState).getSkipListSize());
+            SMMessage smsg = new OSTSMMessage(
+                myId,
+                msg.getCID(), 
+                TOMUtil.SM_REPLY, 
+                null, 
+                SVController.getCurrentView(),
+                tomLayer.getSynchronizer().getLCManager().getLastReg(), 
+                tomLayer.execManager.getCurrentLeader(),
+                -1,
+                address
+            );
 
             int[] targets = {sender};
 
-            logger.info("Sending state...");
             tomLayer.getCommunication().send(targets, smsg);
-            logger.info("Sent " + ((OSTSMMessage)smsg).getClusters().size() + " clusters to " + sender + " in " + (System.currentTimeMillis() - iniTime) + "ms");
+
+            if (stateThread == null) {
+                stateServer = new StateSenderServer(port);
+                stateServer.setRecoverable(dt.getRecoverer());
+                // stateServer.setRequest((OSTSMMessage)msg);
+                stateThread = new Thread(stateServer);
+                stateThread.start();
+            }
+            stateServer.setRequest((OSTSMMessage)msg);
         }
     }
 
     @Override
-    public void SMReplyDeliver(SMMessage msg, boolean isBFT) {
+    public void SMReplyDeliver(SMMessage smmsg, boolean isBFT) {
+
         lockTimer.lock();
+
+        OSTSMMessage ostReply = (OSTSMMessage) smmsg;
+
         if (SVController.getStaticConf().isStateTransferEnabled()) {
-            if (waitingCID != -1 && msg.getCID() == waitingCID) {
-                int currentRegency = -1;
-                int currentLeader = -1;
-                View currentView = null;
-                CertifiedDecision currentProof = null;
+            if (waitingCID != -1 && ostReply.getCID() == waitingCID) {
 
-                if (!appStateOnly) {
-                    senderRegencies.put(msg.getSender(), msg.getRegency());
-                    senderLeaders.put(msg.getSender(), msg.getLeader());
-                    senderViews.put(msg.getSender(), msg.getView());
-                    senderProofs.put(msg.getSender(), msg.getState().getCertifiedDecision(SVController));
-                    if (enoughRegencies(msg.getRegency())) {
-                        currentRegency = msg.getRegency();
+                logger.info("Received SM reply from " + smmsg.getSender());
+                logger.info(LocalTime.now().toString());
+                SMRepliesReceived++;
+
+                new Thread(
+                    new Runnable(){
+                        @Override
+                        public void run() {
+                            downloadAndValidateClusters(ostReply);
+                        }
                     }
-                    if (enoughLeaders(msg.getLeader())) {
-                        currentLeader = msg.getLeader();
+                ).start();
+
+                if(SMRepliesReceived >= (SVController.getCurrentViewN()-1)){
+                    logger.info("Received all SM replies, will wait for all clusters to be downloaded");
+                    
+                    try {
+                        sema.acquire();
+                    } catch (InterruptedException e) {
+                        e.printStackTrace();
                     }
-                    if (enoughViews(msg.getView())) {
-                        currentView = msg.getView();
+
+                    if (!appStateOnly) {
+                        if (enoughRegencies(ostReply.getRegency()) && currentRegency == -1 && ostReply.getRegency() != -1 ) {
+                            currentRegency = ostReply.getRegency();
+                        }
+                        if (enoughLeaders(ostReply.getLeader()) && currentLeader == -1 && ostReply.getLeader() != -1 ) {
+                            currentLeader = ostReply.getLeader();
+                        }
+                        if (enoughViews(ostReply.getView()) && currentView == null && ostReply.getView() != null) {
+                            currentView = ostReply.getView();
+                        }
+                        if (enoughProofs(waitingCID, this.tomLayer.getSynchronizer().getLCManager()) && currentProof == null) {
+                            currentProof = state.getCertifiedDecision(SVController);
+                        }
                     }
-                    if (enoughProofs(waitingCID, this.tomLayer.getSynchronizer().getLCManager())) {
-                        currentProof = msg.getState().getCertifiedDecision(SVController);
+                    else {
+                        currentLeader = tomLayer.execManager.getCurrentLeader();
+                        currentRegency = tomLayer.getSynchronizer().getLCManager().getLastReg();
+                        currentView = SVController.getCurrentView();
                     }
-                }
-                else {
-                    currentLeader = tomLayer.execManager.getCurrentLeader();
-                    currentRegency = tomLayer.getSynchronizer().getLCManager().getLastReg();
-                    currentView = SVController.getCurrentView();
-                }
 
-                OSTSMMessage ostMsg = (OSTSMMessage) msg;
-
-                if(state == null) state = (OSTApplicationState) msg.getState();
-
-                logger.info("Time to receive state from replica "  + msg.getSender() + ": " + (System.currentTimeMillis()-stateTransferIni));
-
-                // if (msg.getSender() == replica && msg.getState().getSerializedState() != null) {
-                //     logger.debug("Expected replica sent state. Setting it to state");
-                //     state = msg.getState();
-                //     if (stateTimer != null) {
-                //         stateTimer.cancel();
-                //     }
-                // }
-
-                if(ostMsg.getClusters().isEmpty()){
-                    logger.info("Received state with no clusters from " + msg.getSender() + " (???). Strange ... retrying !");
-                    lockTimer.unlock();
-                    return;
-                }
-
-                List<Integer> invalidClusters = processAndValidateClusters(ostMsg);
-                
-                if(!invalidClusters.isEmpty()) {
-                    logger.info("Received invalid clusters from " + msg.getSender() + ": " + invalidClusters);
-                    refetchClusters(invalidClusters, ostMsg);
-                    lockTimer.unlock();
-                    return;
-                }
-
-                allClustersValid++;
-
-                // senderStates.put(msg.getSender(), msg.getState());
-
-                if (receivedAllClusters(ostMsg.getVersion(), ostMsg.getSkipListSize()) ) {
-                    // ApplicationState otherReplicaState = getOtherReplicaState();
-                    // int haveState = 0;
-                    // if (state != null) {
-                    //     byte[] hash = null;
-                    //     hash = tomLayer.computeHash(state.getSerializedState());
-                    //     if (otherReplicaState != null) {
-                    //         if (Arrays.equals(hash, otherReplicaState.getStateHash())) {
-                    //             haveState = 1;
-                    //         } else if (getNumEqualStates() > SVController.getCurrentViewF()) {
-                    //             haveState = -1;
-                    //         }
-                    //     }
-                    //     TreeMap<Integer, TOMMessage> lastReplies = ((DefaultApplicationState) state).getLastReplies();
-                    //     logger.debug("DefaultApplicationState lastReplies TreeMap :: size=" + lastReplies.size());
+                    // if(!allClustersValid) {
+                    //     lockTimer.unlock();
+                    //     return;
                     // }
-
+            
                     if (
                         // otherReplicaState != null && 
                         // haveState == 1 && 
+                        allClustersValid &&
                         currentRegency > -1 && 
                         currentLeader > -1 && 
                         currentView != null && 
-                        (!isBFT || currentProof != null || appStateOnly))
-                    {
+                        (!isBFT || currentProof != null || appStateOnly)
+                    ){
 
                         logger.info("Received state from all replicas. Installing it...");
 
@@ -338,6 +335,12 @@ public class OSTStateManager extends StateManager {
 
                         reset();
 
+                        currentRegency = -1;
+                        currentLeader = -1;
+                        currentView = null;
+                        currentProof = null;
+    
+
                         logger.info("I updated the state!");
 
                         tomLayer.requestsTimer.Enabled(true);
@@ -350,80 +353,204 @@ public class OSTStateManager extends StateManager {
                             appStateOnly = false;
                             tomLayer.getSynchronizer().resumeLC();
                         }
-                    } 
-                    // else if (otherReplicaState == null && (SVController.getCurrentViewN() / 2) < getReplies()) {
-                    //     waitingCID = -1;
-                    //     reset();
-
-                    //     if (stateTimer != null) {
-                    //         stateTimer.cancel();
-                    //     }
-
-                    //     if (appStateOnly) {
-                    //         requestState();
-                    //     }
-                    // } 
-                    // else if (haveState == -1) {
-                    //     logger.debug("The replica from which I expected the state, sent one which doesn't match the hash of the others, or it never sent it at all");
-
-                    //     // changeReplica();
-                    //     reset();
-                    //     requestState();
-
-                    //     if (stateTimer != null) {
-                    //         stateTimer.cancel();
-                    //     }
-                    // } 
-                    // else if (haveState == 0 && (SVController.getCurrentViewN() - SVController.getCurrentViewF()) <= getReplies()) {
-
-                    //     logger.debug("Could not obtain the state, retrying");
-                    //     reset();
-                    //     if (stateTimer != null) {
-                    //         stateTimer.cancel();
-                    //     }
-                    //     waitingCID = -1;
-                    //     //requestState();
-                    // } 
-                    else {
-                        logger.debug("State transfer not yet finished");
-
                     }
-                }
-                else {
-                    logger.info("State transfer not yet finished. Didnt receveive all clusters");
-
                 }
             }
         }
+
         lockTimer.unlock();
     }
 
-    private void refetchClusters(List<Integer> invalidClusters, OSTSMMessage ostMsg) {
+    private void downloadAndValidateClusters(OSTSMMessage ostReply){
+
+        InetSocketAddress address = ostReply.getAddress();
+        Socket clientSocket;
+        OSTApplicationState stateReceived = null;
+        try {
+            clientSocket = new Socket(address.getHostName(), address.getPort());
+            ObjectInputStream in = new ObjectInputStream(clientSocket.getInputStream());
+            stateReceived = (OSTApplicationState) in.readObject();
+            clientSocket.close();
+        } catch (UnknownHostException e) {
+            logger.error("Failed to connect to address", e);
+        } catch (IOException e) {
+            logger.error("Failed to connect to address", e);
+        } catch (ClassNotFoundException e) {
+            logger.error("Failed to deserialize application state object", e);
+        }
+
+        logger.info("Time to receive state from replica "  + ostReply.getSender() + ": " + (System.currentTimeMillis()-stateTransferIni));
+
+        if(stateInit.compareAndSet(false, true)) {
+            state = new OSTApplicationState(
+                stateReceived.getMessageBatches(), 
+                stateReceived.getLastCheckpointCID(), 
+                stateReceived.getLastCID(), 
+                ostReply.getSender(), 
+                stateReceived.getLastReplies(), 
+                stateReceived.getLastRepliesHash(), 
+                new ArrayList<>(), 
+                stateReceived.getVersion(), 
+                stateReceived.getSkipListSize()
+            );
+        }
+
+        List<Integer> invalidClusters = processAndValidateClusters(stateReceived);
+
+        lock.lock();
+        senderRegencies.put(ostReply.getSender(), ostReply.getRegency());
+        senderLeaders.put(ostReply.getSender(), ostReply.getLeader());
+        senderViews.put(ostReply.getSender(), ostReply.getView());
+        senderProofs.put(ostReply.getSender(), stateReceived.getCertifiedDecision(SVController));
+        lock.unlock();
+
+        if(!invalidClusters.isEmpty()) {
+            logger.info("Received invalid clusters from " + ostReply.getSender() + ": " + invalidClusters);
+            refetchClusters(invalidClusters, stateReceived);
+            sema.release();
+            return;
+        }
+
+        logger.info("Received {} clusters from {}", stateReceived.getClusters().size(), ostReply.getSender());
+
+        logger.info("Log size is {}", calcLogSize(stateReceived));
+
+        int statesRecvValue = statesRecv.incrementAndGet();
+
+        if(
+            statesRecvValue == (SVController.getCurrentViewN()-1) &&
+            ((OSTSingleRecoverable) dt.getRecoverer()).rebuildAndValidateSkipList(((OSTApplicationState)state))
+        ){
+            logger.info("All clusters are valid and skiplist is rebuilt");
+            allClustersValid = true;
+            sema.release();
+
+        }
+
+
+
+
+
+
+
+
+
+
+
+
+
+        // lockTimer.lock();
+
+        
+
+        // // logger.info(stateReceived.getVersion() + " - " + stateReceived.getSkipListSize());
+        // // System.exit(0);
+
+        // if (receivedAllClusters()) {
+    
+            
+        //     // else if (otherReplicaState == null && (SVController.getCurrentViewN() / 2) < getReplies()) {
+        //     //     waitingCID = -1;
+        //     //     reset();
+
+        //     //     if (stateTimer != null) {
+        //     //         stateTimer.cancel();
+        //     //     }
+
+        //     //     if (appStateOnly) {
+        //     //         requestState();
+        //     //     }
+        //     // } 
+        //     // else if (haveState == -1) {
+        //     //     logger.debug("The replica from which I expected the state, sent one which doesn't match the hash of the others, or it never sent it at all");
+
+        //     //     // changeReplica();
+        //     //     reset();
+        //     //     requestState();
+
+        //     //     if (stateTimer != null) {
+        //     //         stateTimer.cancel();
+        //     //     }
+        //     // } 
+        //     // else if (haveState == 0 && (SVController.getCurrentViewN() - SVController.getCurrentViewF()) <= getReplies()) {
+
+        //     //     logger.debug("Could not obtain the state, retrying");
+        //     //     reset();
+        //     //     if (stateTimer != null) {
+        //     //         stateTimer.cancel();
+        //     //     }
+        //     //     waitingCID = -1;
+        //     //     //requestState();
+        //     // } 
+        //     else {
+        //         logger.debug("State transfer not yet finished");
+
+        //     }
+        // }
+        // else {
+        //     logger.info("State transfer not yet finished. Didnt receveive all clusters");
+        // }
+        
+        // lockTimer.unlock();
+    }
+
+    private String calcLogSize(OSTApplicationState stateReceived) {
+        try {
+            long sum = 0;
+            // int valsize = ((OSTSingleRecoverable) dt.getRecoverer()).getValueSize();
+            for(CommandsInfo ci : stateReceived.getMessageBatches()){
+
+                for(int i = 0; i < ci.commands.length; i++) {
+                    // appExecuteOrdered(cmds[i], msgCtxs[i]);
+                    sum += ci.commands[i].length;
+                }
+
+                // sum += (ci.commands.length * valsize);
+            }
+            return Storage.convertBytes(sum);
+        }
+        catch(Exception e){
+            return "Unknonw";
+        }
+    }
+
+    private void refetchClusters(List<Integer> invalidClusters, OSTApplicationState state) {
         // TODO: blacklist the sender
 
-        SMMessage smsg = new OSTSMMessage(SVController.getStaticConf().getProcessId(),
-                waitingCID, TOMUtil.SM_REQUEST, -1, null, null, -1, -1,null, ostMsg.getVersion(), -1, invalidClusters);
+        SMMessage smsg = new OSTSMMessage(
+            SVController.getStaticConf().getProcessId(),
+            waitingCID, 
+            TOMUtil.SM_REQUEST, 
+            null, 
+            null, 
+            -1, -1, 
+            null, 
+            state.getVersion(), -1, null, 
+            invalidClusters
+        );
 
         tomLayer.getCommunication().send(new int[]{0}, smsg);
         logger.info("I just sent a request to 0 for refetching invalid clusters "+ invalidClusters);
     }
 
-    private List<Integer> processAndValidateClusters(OSTSMMessage msg) {
+    private List<Integer> processAndValidateClusters(OSTApplicationState receivedState) {
         List<Integer> invalidClusters = new ArrayList<>();
-        for (Cluster cluster : msg.getClusters()) {
-            cluster.setClusterLevel(SVController.getStaticConf().getSVCSkipListClusterLevel());
+        for (Cluster cluster : receivedState.getClusters()) {
+            cluster.setClusterLevel(((OSTSingleRecoverable) dt.getRecoverer()).getClusterLevel());
 
             // assemble the proof
             cluster.assembleProof();
             // assemble the nodes
-            cluster.assembleNodes(msg.getVersion());
+            cluster.assembleNodes(receivedState.getVersion());
 
-            if(!cluster.validate(msg.getVersion())){
+            if(!cluster.validate(receivedState.getVersion())){
                 logger.info("Cluster " + cluster.getIndex() + " is invalid");
                 invalidClusters.add(cluster.getIndex());
             }
             else {
+                clusters.lock();
                 ((OSTApplicationState)state).getClusters().add(cluster);
+                clusters.unlock();
             }
         }
         return invalidClusters;
@@ -452,14 +579,13 @@ public class OSTStateManager extends StateManager {
     //     return null;
     // }
 
-    protected boolean receivedAllClusters(int version, int skipListSize) {
-        if(allClustersValid >= SVController.getCurrentViewN()-1) {
-            logger.info("Received all clusters, state clusters size: " + ((OSTApplicationState)state).getClusters().size());
-            return ((OSTSingleRecoverable) dt.getRecoverer()).rebuildAndValidateSkipList(((OSTApplicationState)state).getClusters(), version, skipListSize);
-        }
-        return false;
-    }
-
+    // protected boolean receivedAllClusters() {
+    //     if(senderStates.size() >= SVController.getCurrentViewN()-1) {
+    //         logger.info("Received all clusters, state clusters size: " + ((OSTApplicationState)state).getClusters().size());
+    //         return ((OSTSingleRecoverable) dt.getRecoverer()).rebuildAndValidateSkipList(((OSTApplicationState)state));
+    //     }
+    //     return false;
+    // }
 
     // private int getNumEqualStates() {
     //     List<ApplicationState> states = new ArrayList<ApplicationState>(receivedStates());

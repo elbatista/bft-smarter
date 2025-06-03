@@ -18,11 +18,16 @@ package bftsmart.statemanagement.durability;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.time.LocalTime;
 
 import bftsmart.statemanagement.ApplicationState;
+import bftsmart.statemanagement.SMMessage;
+import bftsmart.statemanagement.optimizedstatetransfer.OSTSMMessage;
+import bftsmart.statemanagement.standard.StandardStateManagerSocket;
 import bftsmart.tom.server.Recoverable;
+import bftsmart.tom.server.defaultservices.DefaultSingleRecoverableSocket;
 import bftsmart.tom.server.durability.DurabilityCoordinator;
-
+import bftsmart.tom.server.optimizedstatetransfer.OSTSingleRecoverable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -32,42 +37,72 @@ public class StateSenderServer implements Runnable {
 
 	private ServerSocket server;
 	private ApplicationState state;
-	private Recoverable recoverable;
+	// private Recoverable recoverable;
 	private DurabilityCoordinator coordinator;
+	private OSTSingleRecoverable ostRecover;
+	private DefaultSingleRecoverableSocket defRecover;
 	private CSTRequest request;
+	private OSTSMMessage ostReq;
+	private SMMessage smrequest;
 	
-	public void setState(ApplicationState state) {
-		this.state = state;
-	}
+	// public void setState(ApplicationState state) {
+	// 	this.state = state;
+	// }
 	
 	public void setRecoverable(Recoverable recoverable) {
-		this.recoverable = recoverable;
-		coordinator = (DurabilityCoordinator)(recoverable);
+		if(recoverable instanceof OSTSingleRecoverable){
+			ostRecover = (OSTSingleRecoverable)recoverable;
+		} 
+		else if(recoverable instanceof DefaultSingleRecoverableSocket){
+			defRecover = (DefaultSingleRecoverableSocket)recoverable;
+		}
+		else {
+			// this.recoverable = recoverable;
+			coordinator = (DurabilityCoordinator)(recoverable);
+		}
 	}
 	
 	public void setRequest(CSTRequest request) {
 		this.request = request;
 	}
 
+	public void setRequest(OSTSMMessage request) {
+		this.ostReq = request;
+	}
+
+	public void setRequest(SMMessage request) {
+		this.smrequest = request;
+	}
+
 	public StateSenderServer(int port) {
 		try {
 			server = new ServerSocket(port);
 		} catch (IOException e) {
-			// TODO Auto-generated catch block
 			logger.error("Could not open server socket",e);
 		}
 	}
 
 	@Override
 	public void run() {
-		try {
-			Socket socket = server.accept();
-			StateSender sender = new StateSender(socket);
-			state = coordinator.getState(request);
-			sender.setState(state);
-			new Thread(sender).start();
-		} catch (IOException e) {
-			logger.error("Problem executing StateSenderServer thread",e);
+		while(true){
+			try {
+				Socket socket = server.accept();
+
+				logger.info("Connected on socket " + socket);
+				logger.info(LocalTime.now().toString());
+
+				StateSender sender = new StateSender(socket);
+				if(ostRecover != null)
+					state = ostRecover.getState(ostReq);
+				else if (defRecover != null)
+					state = defRecover.getState(smrequest.getCID(), true);
+				else
+					state = coordinator.getState(request);
+				sender.setState(state);
+				new Thread(sender).start();
+			} catch (IOException e) {
+				logger.error("Problem executing StateSenderServer thread",e);
+			}
 		}
 	}
 

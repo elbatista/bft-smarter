@@ -6,12 +6,13 @@ basedir=$3
 appServer=$4
 valSize=$5
 skiplistSize=$6
+clevel=$7
 
-sleep 40
+sleep 55
 
 ssh -o StrictHostKeyChecking=accept-new $node "killall -9 java"
 echo "killed $node" >> $basedir/logs/execution.log;
 
 echo "restarting replica $id on $node for recovery" >> $basedir/logs/execution.log;
 ssh -o StrictHostKeyChecking=accept-new $node " cd $basedir/build/install/library;  \
-./smartrun.sh bftsmart.demo.$appServer $id $valSize $skiplistSize false >> $basedir/logs/replica$id.txt" &
+./smartrun.sh bftsmart.demo.$appServer $id $valSize $skiplistSize false $clevel >> $basedir/logs/replica$id.txt" &

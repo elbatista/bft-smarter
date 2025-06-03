@@ -53,7 +53,7 @@ public class StandardStateManager extends StateManager {
     private int replica;
     private ReentrantLock lockTimer = new ReentrantLock();
     private Timer stateTimer = null;
-    private final static long INIT_TIMEOUT = 60000;
+    private final static long INIT_TIMEOUT = 600000;
     private long timeout = INIT_TIMEOUT;
     private long stateTransferIni;
     private boolean askedToByz = false;
@@ -198,7 +198,7 @@ public class StandardStateManager extends StateManager {
                 logger.info("Time to receive state from replica "  + msg.getSender() + ": " + (System.currentTimeMillis()-stateTransferIni));
 
                 if (msg.getSender() == replica && msg.getState().getSerializedState() != null) {
-                    logger.debug("Expected replica sent state. Setting it to state");
+                    logger.info("Expected replica sent state. Setting it to state");
                     state = msg.getState();
                     if (stateTimer != null) {
                         stateTimer.cancel();
@@ -209,7 +209,7 @@ public class StandardStateManager extends StateManager {
 
                 logger.debug("Verifying more than F replies");
                 if (enoughReplies()) {
-                    logger.debug("More than F confirmed");
+                    logger.info("More than F confirmed");
                     ApplicationState otherReplicaState = getOtherReplicaState();
                     int haveState = 0;
                     if (state != null) {
@@ -340,7 +340,7 @@ public class StandardStateManager extends StateManager {
                             requestState();
                         }
                     } else if (haveState == -1) {
-                        logger.debug("The replica from which I expected the state, sent one which doesn't match the hash of the others, or it never sent it at all");
+                        logger.info("The replica from which I expected the state, sent one which doesn't match the hash of the others, or it never sent it at all");
 
                         changeReplica();
                         reset();
@@ -351,7 +351,7 @@ public class StandardStateManager extends StateManager {
                         }
                     } else if (haveState == 0 && (SVController.getCurrentViewN() - SVController.getCurrentViewF()) <= getReplies()) {
 
-                        logger.debug("Could not obtain the state, retrying");
+                        logger.info("Could not obtain the state, retrying");
                         reset();
                         if (stateTimer != null) {
                             stateTimer.cancel();
@@ -359,7 +359,7 @@ public class StandardStateManager extends StateManager {
                         waitingCID = -1;
                         //requestState();
                     } else {
-                        logger.debug("State transfer not yet finished");
+                        logger.info("State transfer not yet finished");
 
                     }
                 }

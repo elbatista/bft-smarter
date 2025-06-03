@@ -5,10 +5,17 @@ if [ "$#" -lt 3 ]; then
     exit 0; 
 fi
 
-appServer="map.MapServer" #optimizedstatetransfer.
-appClient="map.MapClient" #optimizedstatetransfer.
-# appServer="map.optimizedstatetransfer.MapServer" #
-# appClient="map.optimizedstatetransfer.MapClient" #
+# BASELINE (DEFAULT)
+appServer="map.MapServer"
+appClient="map.MapClient"
+
+# SKIPLIST
+appServer="map.optimizedstatetransfer.MapServer"
+appClient="map.optimizedstatetransfer.MapClient"
+
+# DURABILITY
+# appServer="map.durability.MapServer" 
+# appClient="map.MapClient" 
 
 basedir=~/bft-smarter
 clevel=$1
@@ -20,10 +27,10 @@ skiplistSize=$5
 # lastNode=$iniNode
 # iniPort=50000
 byz=-1
-firstNode=60
+firstNode=62
 lastNode=80
-clientOperations=25000
-numClients=150
+clientOperations=30000
+numClients=100
 clisPerNode=10
 clients=$numClients
 doRecover=1
@@ -49,7 +56,7 @@ for i in $(seq 0 $(($replicas-1))); do
     n=$(($firstNode+$i));
     echo "starting replica $i on node$n" >> $basedir/logs/execution.log;
     ssh -o StrictHostKeyChecking=accept-new node$n "source ~/.bashrc; cd $basedir/build/install/library;  \
-    ./smartrun.sh bftsmart.demo.$appServer $i $valSize $skiplistSize $populateOnServer >> $basedir/logs/replica$i.txt" & sleep .1
+    ./smartrun.sh bftsmart.demo.$appServer $i $valSize $skiplistSize $populateOnServer $clevel >> $basedir/logs/replica$i.txt" & sleep .1
 
     lastServer=$n;
 done
@@ -91,8 +98,6 @@ if [ "$populateOnClient" == "true" ]; then
     ssh -o StrictHostKeyChecking=accept-new $SERVER "killall -9 java"
 fi
 
-# exit 0;
-
 clientNode=$(($lastServer+1));
 
 TOTAL_PROCS=$numClients
@@ -116,10 +121,9 @@ done
 
 echo "waiting for clients to finish" >> $basedir/logs/execution.log;
 
-
 if [ "$doRecover" -eq 1 ]; then 
     n=$(($firstNode+$repToKill))
-    ./runscripts/recover.sh node$n $repToKill $basedir $appServer $valSize $skiplistSize &
+    ./runscripts/recover.sh node$n $repToKill $basedir $appServer $valSize $skiplistSize $clevel &
 fi
 
 while :
@@ -144,11 +148,36 @@ if [ "$appServer" == "map.MapServer" ]; then
     expdir="$expdir/baseline"
 fi
 
+if [ "$appServer" == "map.durability.MapServer" ]; then
+    expdir="$expdir/durability"
+fi
+
 if [ $byz -ge 0 ]; then
     expdir="$expdir/byz/behave$byz"
 fi
 
-expdir="$expdir/$(($replicas))Replicas/cl$clevel/vs$valSize/$clients-cli";
+# 10250 - 10mb
+# 102400 - 100mb
+# 512000 - 500mb
+# 1050000 - 1gb
+# 1570000 - 1.5gb
+
+dssize="10mb"
+
+if [ "$skiplistSize" == "102400" ]; then
+    dssize="100mb"
+fi
+if [ "$skiplistSize" == "512000" ]; then
+    dssize="500mb"
+fi
+if [ "$skiplistSize" == "1050000" ]; then
+    dssize="1gb"
+fi
+if [ "$skiplistSize" == "1570000" ]; then
+    dssize="1.5gb"
+fi
+
+expdir="$expdir/$(($replicas))Replicas/ds$dssize/cl$clevel/vs$valSize/$clients-cli";
 
 if [ $exp -gt 0 ]; then
     expdir="$expdir/exp#$exp";
@@ -160,5 +189,6 @@ cp -r $basedir/logs $expdir/
 cp -r $basedir/files $expdir/
 cp -r $basedir/results $expdir/
 cp    $basedir/config/*.conf* $expdir/config/
+rm -rf $basedir/build/install/library/files;
 
 echo done. exiting  >> $basedir/logs/execution.log;

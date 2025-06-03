@@ -47,7 +47,7 @@ public class DefaultApplicationState implements ApplicationState {
     protected byte[] lastRepliesHash; // Hash of lastReplies to confirm integrity
 
     private CommandsInfo[] messageBatches; // batches received since the last checkpoint.
-    private int lastCheckpointCID; // Consensus ID for the last checkpoint
+    protected int lastCheckpointCID; // Consensus ID for the last checkpoint
     private byte[] logHash;
     
     private int pid;

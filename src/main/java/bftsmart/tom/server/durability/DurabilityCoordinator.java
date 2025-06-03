@@ -20,6 +20,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.concurrent.locks.ReentrantLock;
 
+import bftsmart.reconfiguration.ServerViewController;
 import bftsmart.reconfiguration.util.TOMConfiguration;
 import bftsmart.statemanagement.ApplicationState;
 import bftsmart.statemanagement.StateManager;
@@ -58,6 +59,10 @@ public abstract class DurabilityCoordinator implements Recoverable, BatchExecuta
 
 	private TOMConfiguration config;
 
+	public TOMConfiguration getConfig() {
+		return config;
+	}
+
 	private MessageDigest md;
 
 	private DurableStateLog log;
@@ -68,6 +73,12 @@ public abstract class DurabilityCoordinator implements Recoverable, BatchExecuta
 	private int globalCheckpointPeriod;
 	private int checkpointPortion;
 	private int replicaCkpIndex;
+
+	private ServerViewController controller;
+
+	public ServerViewController getSVController() {
+		return controller;
+	}
 
 	public DurabilityCoordinator() {
 		try {
@@ -355,6 +366,7 @@ public abstract class DurabilityCoordinator implements Recoverable, BatchExecuta
 	@Override
 	public void setReplicaContext(ReplicaContext replicaContext) {
 		this.config = replicaContext.getStaticConfiguration();
+		controller = replicaContext.getSVController();
 		if(log == null) {
 			globalCheckpointPeriod = config.getGlobalCheckpointPeriod();
 			replicaCkpIndex = getCheckpointPortionIndex();

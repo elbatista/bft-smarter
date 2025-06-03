@@ -64,7 +64,7 @@ public abstract class DefaultSingleRecoverable implements Recoverable, SingleExe
     private List<byte[]> replies = new ArrayList<>();
     private List<MessageContext> msgContexts = new ArrayList<>();
     
-    private StateManager stateManager;
+    protected StateManager stateManager;
 
     private ClientsManager clientsManager;
     
