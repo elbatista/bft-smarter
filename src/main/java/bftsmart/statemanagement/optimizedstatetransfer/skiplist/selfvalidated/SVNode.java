@@ -1,25 +1,56 @@
 package bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated;
 
 import java.nio.ByteBuffer;
+import java.util.TreeMap;
 import org.apache.commons.lang3.ArrayUtils;
-import bftsmart.statemanagement.optimizedstatetransfer.skiplist.versioned.VNode;
+import bftsmart.statemanagement.optimizedstatetransfer.skiplist.basic.Node;
 
-public class SVNode extends VNode {
+public class SVNode {
+    private int key;
+    private byte[] value;
+    private int version;
     private byte[] hash;
-    private SVNode[] left, right, up, down;
+    // private SVNode[] left, right, up, down;
+    private TreeMap<Integer, SVNode> left, right, up, down;
     private int level;
-    private int [] height; // how many nodes above this one (only for SENTINEL nodes in the base level)
+    private TreeMap<Integer, Integer> height; // how many nodes above this one (only for SENTINEL nodes in the base level)
     private int height2; // how many nodes above this one (only for nodes in the base level)
     private boolean deleted = false;
 
-    public SVNode(int key, byte[] value, int level, int version, int maxVersions) {
-        super(key, value, version, maxVersions, false);
+    public SVNode(int key, byte[] value, int level, int version) {
+        // super(key, value, version, maxVersions, false);
+        this.key = key;
+        this.value = value;
+        this.version = version;
         this.level = level;
-        this.height = new int[maxVersions+1];
-        this.left = new SVNode[maxVersions+1];
-        this.right = new SVNode[maxVersions+1];
-        this.up = new SVNode[maxVersions+1];
-        this.down = new SVNode[maxVersions+1];
+        this.height = new TreeMap<>();
+        this.height.put(0, 0);
+        this.left = new TreeMap<>();
+        this.right = new TreeMap<>();
+        this.up = new TreeMap<>();
+        this.down = new TreeMap<>();
+    }
+
+    public SVNode(int key, byte[] value, int level, int version, int height) {
+        this(key, value, level, version);
+        if(isSentinel()) this.height.put(version, height);
+        else this.height2 = height;
+    }
+
+    public int getKey() {
+        return key;
+    }
+
+    public byte[] getValue() {
+        return value;
+    }
+
+    public void setValue(byte[] value) {
+        this.value = value;
+    }
+
+    public int getVersion() {
+        return version;
     }
 
     public void logicalDelete() {
@@ -37,25 +68,20 @@ public class SVNode extends VNode {
         return n.getKey() == getKey() && n.getLevel() == getLevel();
     }
 
-    public SVNode(int key, byte[] value, int level, int version, int maxVersions, int height) {
-        this(key, value, level, version, maxVersions);
-        if(isSentinel()) this.height[version] = height;
-        else this.height2 = height;
-    }
-
     public int getHeight(int v) {
-        if(isSentinel()) return height[v];
+        if(isSentinel()) return height.get(v);
         return height2;
     }
 
     public void setHeight(int height, int v) {
-        if(isSentinel()) this.height[v] = height;
+        if(isSentinel()) this.height.put(v, height);
         else this.height2 = height;
     }
 
     public void incrementHeight(int v) {
         if(isSentinel())
-            height[v]++;
+            // height[v]++;
+            this.height.put(v, (this.height.get(v)+1));
         else
             height2++;
     }
@@ -74,46 +100,56 @@ public class SVNode extends VNode {
 
     public SVNode getUp(int version) {
         int v = version;
-        while(v > getVersion() && up[v] == null) v--;
-        return up[v];
+        SVNode n = up.get(v);
+        while(v > getVersion() && n == null) n = up.get(--v);
+        return n;
     }
 
     public void setUp(SVNode up, int version) {
-        this.up[version] = up;
+        this.up.put(version, up);
     }
 
     public SVNode getDown(int version) {
         int v = version;
-        while(v > getVersion() && down[v] == null) v--;
-        return down[v];
+        SVNode n = down.get(v);
+        while(v > getVersion() && n == null) n = down.get(--v);
+        return n;
     }
 
     public void setDown(SVNode down, int version) {
-        this.down[version] = down;
+        this.down.put(version, down);
     }
 
     public SVNode getLeft(int version)  {
         int v = version;
-        while(v > getVersion() && left[v] == null) v--;
-        return left[v];
+        SVNode n = left.get(v);
+        while(v > getVersion() && n == null) n = left.get(--v);
+        return n;
     }
 
     public void setLeft(SVNode left, int version) {
-        this.left[version] = left;
+        this.left.put(version, left);
     }
 
     public SVNode getRight(int version)  {
         int v = version;
-        while(v > getVersion() && right[v] == null) v--;
-        return right[v];
+        SVNode n = right.get(v);
+        while(v > getVersion() && n == null) n = right.get(--v);
+        return n;
     }
 
     public void setRight(SVNode right, int version) {
-        this.right[version] = right;
+        this.right.put(version, right);
     }
 
     public String keyStringSimpl() {
         return keyString() + "l"+getLevel()+"v"+getVersion();//
+    }
+
+    private String keyString(){
+        if(getKey() == Node.posInf) return "+oo";
+        if(getKey() == Node.negInf) return "-oo"; 
+        return getKey()+"";
     }
 
     public String toString(){

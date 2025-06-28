@@ -18,7 +18,7 @@ public class Cluster {
     private int numNodesBaseLevel;
     private int keyDelimRight, clusterLevel;
     private SVNode first, delimiter;
-    private int maxVersions, height;
+    private int /*maxVersions,*/ height;
     private ProofNode proofRoot;
     private ArrayList<ArrayList<ProofNode>> proof;
     private SVNode[] auxPointers, auxPointersLeft;
@@ -51,13 +51,13 @@ public class Cluster {
         return proofRoot;
     }
 
-    public int getMaxVersions() {
-        return maxVersions;
-    }
+    // public int getMaxVersions() {
+    //     return maxVersions;
+    // }
 
-    public void setMaxVersions(int maxVersions) {
-        this.maxVersions = maxVersions;
-    }
+    // public void setMaxVersions(int maxVersions) {
+    //     this.maxVersions = maxVersions;
+    // }
 
     public Cluster(int index) {
         this.index = index;
@@ -204,7 +204,7 @@ public class Cluster {
         while(current != null ){
             SVNode aux = current;
             for(int i = 0; i < current.getHeight(version); i++) {
-                SVNode up = new SVNode(current.getKey(), null, i+1, version, getMaxVersions());
+                SVNode up = new SVNode(current.getKey(), null, i+1, version);//, getMaxVersions()
                 if(aux.isDeleted()) {
                     up.logicalDelete();
                 }
@@ -255,7 +255,7 @@ public class Cluster {
 
     public boolean validate(int version) {
         // calculate the hash of the cluster delimiter node
-        new SVSkipList(0.5, 0, 1)
+        new SVSkipList(0.5, 0)
         .computeHashRecursivelly(delimiter, version, true);
         // validate the proof
         byte [] rootHash = calcProofHashes(proofRoot, version);

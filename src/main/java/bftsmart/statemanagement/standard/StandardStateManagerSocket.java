@@ -17,8 +17,6 @@ package bftsmart.statemanagement.standard;
 
 import bftsmart.statemanagement.StateManager;
 import bftsmart.statemanagement.durability.StateSenderServer;
-import bftsmart.statemanagement.optimizedstatetransfer.OSTSMMessage;
-
 import java.io.IOException;
 import java.io.ObjectInputStream;
 import java.net.InetSocketAddress;
@@ -42,8 +40,8 @@ import bftsmart.tom.core.DeliveryThread;
 import bftsmart.tom.core.TOMLayer;
 import bftsmart.tom.core.messages.TOMMessage;
 import bftsmart.tom.server.defaultservices.CommandsInfo;
-import bftsmart.tom.server.defaultservices.DefaultApplicationState;
-import bftsmart.tom.server.optimizedstatetransfer.OSTApplicationState;
+import bftsmart.tom.server.defaultservices.DefaultSingleRecoverableSocket;
+import bftsmart.tom.server.defaultservices.LargeApplicationState;
 import bftsmart.tom.util.Storage;
 import bftsmart.tom.util.TOMUtil;
 import bftsmart.consensus.Consensus;
@@ -60,7 +58,6 @@ import org.slf4j.LoggerFactory;
 public class StandardStateManagerSocket extends StateManager {
 
     private Logger logger = LoggerFactory.getLogger(this.getClass());
-
     private int replica;
     private ReentrantLock lockTimer = new ReentrantLock();
     private Timer stateTimer = null;
@@ -71,6 +68,7 @@ public class StandardStateManagerSocket extends StateManager {
     private Thread stateThread = null;
     private StateSenderServer stateServer = null;
     private int refetch = 0;
+    private long SMRequestDeliverTime = 0;
 
     @Override
     public void init(TOMLayer tomLayer, DeliveryThread dt) {
@@ -174,6 +172,7 @@ public class StandardStateManagerSocket extends StateManager {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
             
             long iniTime = System.currentTimeMillis();
+            SMRequestDeliverTime = iniTime;
 
             StandardSMMessage stdMsg = (StandardSMMessage) msg;
             boolean sendState = stdMsg.getReplica() == SVController.getStaticConf().getProcessId();
@@ -206,9 +205,10 @@ public class StandardStateManagerSocket extends StateManager {
                     stateThread.start();
                 }
                 stateServer.setRequest((SMMessage)smsg);
+                stateServer.setSMRequestDeliverTime(SMRequestDeliverTime);
             }
             else {
-                ApplicationState thisState = dt.getRecoverer().getState(msg.getCID(), false);
+                ApplicationState thisState = ((DefaultSingleRecoverableSocket) dt.getRecoverer()).getState(msg.getCID(), false);
                 if (thisState == null) {
 
                     logger.warn("For some reason, I am sending a void state");
@@ -300,16 +300,19 @@ public class StandardStateManagerSocket extends StateManager {
 
                 senderStates.put(msg.getSender(), (msg.getSender() == replica) ? state : msg.getState());
 
-                logger.info("Log size is {}", calcLogSize((DefaultApplicationState)((msg.getSender() == replica) ? state : msg.getState())));
+                logger.info("Log size is {}", calcLogSize((LargeApplicationState)((msg.getSender() == replica) ? state : msg.getState())));
 
                 logger.debug("Verifying more than F replies");
                 if (enoughReplies()) {
                     logger.info("More than F confirmed");
+
+                    long validIni = System.currentTimeMillis();
+
                     ApplicationState otherReplicaState = getOtherReplicaState();
                     int haveState = 0;
                     if (state != null) {
                         byte[] hash = null;
-                        hash = tomLayer.computeHash(state.getSerializedState());
+                        hash = tomLayer.computeHash(((LargeApplicationState)state).getState());
                         if (otherReplicaState != null) {
                             if (Arrays.equals(hash, otherReplicaState.getStateHash())) {
                                 haveState = 1;
@@ -317,9 +320,11 @@ public class StandardStateManagerSocket extends StateManager {
                                 haveState = -1;
                             }
                         }
-                        TreeMap<Integer, TOMMessage> lastReplies = ((DefaultApplicationState) state).getLastReplies();
-                        logger.debug("DefaultApplicationState lastReplies TreeMap :: size=" + lastReplies.size());
+                        TreeMap<Integer, TOMMessage> lastReplies = ((LargeApplicationState) state).getLastReplies();
+                        logger.debug("LargeApplicationState lastReplies TreeMap :: size=" + lastReplies.size());
                     }
+
+                    logger.info("Time to validate state: {}", System.currentTimeMillis() - validIni);
 
                     if (otherReplicaState != null && haveState == 1 && currentRegency > -1
                             && currentLeader > -1 && currentView != null && (!isBFT || currentProof != null || appStateOnly)) {
@@ -383,7 +388,10 @@ public class StandardStateManagerSocket extends StateManager {
 
                         dt.pauseDecisionDelivery();
                         waitingCID = -1;
+
+                        long update = System.currentTimeMillis();
                         dt.update(state);
+                        logger.info("Update state took: " + (System.currentTimeMillis()-update));
                         logger.info("State transfer took " + (System.currentTimeMillis()-stateTransferIni) + "ms");
 
                         if (!appStateOnly && execManager.stopped()) {
@@ -465,7 +473,7 @@ public class StandardStateManagerSocket extends StateManager {
         lockTimer.unlock();
     }
 
-    private String calcLogSize(DefaultApplicationState stateReceived) {
+    private String calcLogSize(LargeApplicationState stateReceived) {
         try{
             long sum = 0;
             // int valsize = ((OSTSingleRecoverable) dt.getRecoverer()).getValueSize();

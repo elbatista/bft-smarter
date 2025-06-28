@@ -33,17 +33,16 @@ import bftsmart.tom.core.messages.TOMMessageType;
 import bftsmart.tom.leaderchange.RequestsTimer;
 import bftsmart.tom.server.Recoverable;
 import bftsmart.tom.server.RequestVerifier;
-import bftsmart.tom.server.defaultservices.DefaultRecoverable;
-import bftsmart.tom.server.defaultservices.DefaultSingleRecoverable;
 import bftsmart.tom.util.BatchBuilder;
 import bftsmart.tom.util.BatchReader;
 import bftsmart.tom.util.TOMUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-
 import java.io.Serializable;
 import java.security.*;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.util.concurrent.CountDownLatch;
@@ -221,6 +220,40 @@ public final class TOMLayer extends Thread implements RequestReceiver {
         hashLock.unlock();
 
         return ret;
+    }
+
+    public final byte[] computeHash(List<byte[]> dataList) {
+        List<byte[]> hashes = new ArrayList<>();
+        
+        hashLock.lock();
+        try {
+            for (byte[] data : dataList) {
+                hashes.add(md.digest(data));
+            }
+        } finally {
+            hashLock.unlock();
+        }
+    
+        // Concat all hashes
+        int totalLength = 0;
+        for (byte[] hash : hashes) {
+            totalLength += hash.length;
+        }
+    
+        byte[] concatenatedHashes = new byte[totalLength];
+        int offset = 0;
+        for (byte[] hash : hashes) {
+            System.arraycopy(hash, 0, concatenatedHashes, offset, hash.length);
+            offset += hash.length;
+        }
+    
+        // Calc final hash 
+        hashLock.lock();
+        try {
+            return md.digest(concatenatedHashes);
+        } finally {
+            hashLock.unlock();
+        }
     }
 
     public SignedObject sign(Serializable obj) {

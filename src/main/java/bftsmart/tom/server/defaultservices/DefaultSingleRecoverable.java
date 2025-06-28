@@ -204,11 +204,12 @@ public abstract class DefaultSingleRecoverable implements Recoverable, SingleExe
             
             logger.info("Last CID in state: " + state.getLastCID());
             
+            long ini = System.currentTimeMillis();
             logLock.lock();
             initLog();
             log.update(state);
             logLock.unlock();
-            
+
             int lastCheckpointCID = state.getLastCheckpointCID();
             
             lastCID = state.getLastCID();
@@ -218,6 +219,7 @@ public abstract class DefaultSingleRecoverable implements Recoverable, SingleExe
 
             stateLock.lock();
             installSnapshot(state.getState());
+            logger.info("Update state log: {}", System.currentTimeMillis() - ini);
 
             // Sets the reply store
             if (controller.getStaticConf().useReadOnlyRequests()) {
@@ -231,6 +233,8 @@ public abstract class DefaultSingleRecoverable implements Recoverable, SingleExe
                     logger.warn("(DefaultSingleRecoverable.setState): client manager is null, cannot set last replies of clients");
                 }
             }
+
+            ini = System.currentTimeMillis();
 
             for (int cid = lastCheckpointCID + 1; cid <= lastCID; cid++) {
                 try {
@@ -258,6 +262,7 @@ public abstract class DefaultSingleRecoverable implements Recoverable, SingleExe
                 }
             }
             stateLock.unlock();
+            logger.info("Execute the log: {}", System.currentTimeMillis() - ini);
 
         }
 

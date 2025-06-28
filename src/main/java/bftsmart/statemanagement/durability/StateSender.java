@@ -30,6 +30,7 @@ public class StateSender implements Runnable {
     private Logger logger = LoggerFactory.getLogger(this.getClass());
 	private final Socket socket;
 	private ApplicationState state;
+	private long SMRequestDeliverTime;
 	
 	public StateSender(Socket socket) {
 		this.socket = socket;
@@ -49,10 +50,15 @@ public class StateSender implements Runnable {
 			logger.debug("Sent state in different socket");
 			oos.close();
 			socket.close();
+			logger.info("Total time until finishing sending state: {}", (System.currentTimeMillis() - SMRequestDeliverTime));
 			if(state instanceof OSTApplicationState) logger.info("Sent {} clusters", ((OSTApplicationState)state).getClusters().size());
 		} catch (IOException e) {
 			logger.error("Could not send state",e);
 		}
+	}
+
+	public void setSMRequestDeliverTime(long sMRequestDeliverTime) {
+		this.SMRequestDeliverTime = sMRequestDeliverTime;
 	}
 
 }

@@ -1,6 +1,8 @@
 package bftsmart.demo.map;
 
+import java.io.File;
 import java.io.IOException;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.IntStream;
 import bftsmart.demo.map.optimizedstatetransfer.PerformanceMetrics;
@@ -201,11 +203,17 @@ public class MapClient<K, V> implements Map<K, V>{
 		Random rand = new Random();
 		IntStream ints = rand.ints(numOp, 0, mapSize);
 		PerformanceMetrics metrics = new PerformanceMetrics(valsize, clientId);
+		int countOp = 0;
 
+
+		waitForAllClientsInit();
+		System.out.println("Starting: " + LocalDateTime.now());
 		long startTime = System.currentTimeMillis();
-		ints.forEach( i -> {
+
+		for(int i : ints.toArray()){
 			long latIni = System.currentTimeMillis();
 			int chance = rand.nextInt(100); // 0 a 99
+
 			if (chance < 80) 
 				map.get(i);
 			else
@@ -213,7 +221,9 @@ public class MapClient<K, V> implements Map<K, V>{
 				
 			metrics.storeLatency(System.currentTimeMillis() - latIni);
 			metrics.storeTP();
-		});
+			countOp++;
+			if(countOp % 100 == 0) System.out.println("Executed " + countOp + " operations");
+		}
 
 		long endTime = System.currentTimeMillis();
 		metrics.writeLatenciesToFile();
@@ -222,6 +232,24 @@ public class MapClient<K, V> implements Map<K, V>{
 		System.out.println("Avg latency: " + metrics.getAvgLatency());
 		System.out.println("MapSize: " + map.size());
 		map.close();
+	}
+	
+	private static void waitForAllClientsInit() {
+        String directoryPath = "/home/elia/bft-smarter/files";
+        String targetFileName = "allCliInit";
+
+        File fileToWatch = new File(directoryPath, targetFileName);
+
+        // Loop until the file exists
+        while (!fileToWatch.exists()) {
+            try {
+                Thread.sleep(1);
+            } catch (InterruptedException e) {
+                System.err.println("Interrupted while waiting for file.");
+                Thread.currentThread().interrupt();
+                return;
+            }
+        }
 	}
 
 }

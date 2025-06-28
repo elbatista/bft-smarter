@@ -119,6 +119,9 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 	        if ((cid > 0) && ((cid % checkpointPeriod) == 0)) {
 
 	            logger.debug("Creating new version for consensus " + cid);
+
+                long ini = System.currentTimeMillis();
+
                 // byte [] hash = null;
 	            stateLock.lock();
                 replicaState.computeHashes();
@@ -126,7 +129,12 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
                 replicaState.increaseVersion();
                 int v = replicaState.getCurrentVersion();
 	            stateLock.unlock();
+
+                logger.info("Time to inc version on checkpoint: {}", System.currentTimeMillis() - ini);
+                
+                ini = System.currentTimeMillis();
 	            saveState(cid, v);
+                logger.info("Time to saveState on checkpoint: {}", System.currentTimeMillis() - ini);
 
 	        } else {
 	            saveCommands(commands.toArray(new byte[0][]), msgContexts.toArray(new MessageContext[0]));
@@ -215,6 +223,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
             
             logger.info("Last CID in state: " + state.getLastCID());
             
+            long ini = System.currentTimeMillis();
             logLock.lock();
             initLog();
             log.update(state);
@@ -231,6 +240,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
             // app state was already installed on the skiplist in the OST state manager
             // installSnapshot(state.getState());
+            logger.info("Update state log: {}", System.currentTimeMillis() - ini);
 
             // Sets the reply store
             if (controller.getStaticConf().useReadOnlyRequests()) {
@@ -244,6 +254,8 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
                     logger.warn("(OSTSingleRecoverable.setState): client manager is null, cannot set last replies of clients");
                 }
             }
+
+            ini = System.currentTimeMillis();
 
             for (int cid = lastCheckpointCID + 1; cid <= lastCID; cid++) {
                 try {
@@ -270,7 +282,9 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
                     }
                 }
             }
+
             stateLock.unlock();
+            logger.info("Execute the log: {}", System.currentTimeMillis() - ini);
 
         }
 
@@ -286,7 +300,6 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         this.replicaState = new SVCSkipList( 
             config.getSVCSkipListProb(), 
             config.getSVCSkipListSeed(), 
-            config.getSVCSkipListMaxV(), 
             clusterLevel
         );
 
@@ -351,13 +364,16 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
 
     public boolean rebuildAndValidateSkipList(OSTApplicationState state) {
+
+        long ini = System.currentTimeMillis();
+
         ArrayList<Cluster> clusters = state.getClusters();
         int version = state.getVersion();
         int skipListSize = state.getSkipListSize();
         Collections.sort(clusters, Comparator.comparingInt(Cluster::getIndex));
         int skipListHeight = clusters.get(0).getHeight();
         addSentinelsToLastCluster(clusters.get(clusters.size()-1), skipListHeight, version);
-        rebuildSkipList(clusters, version, skipListHeight, skipListSize);
+        rebuildSkipList(clusters, version, skipListHeight, skipListSize, ini);
         
         // if( Arrays.equals(clusters.getFirst().getTrustedRootHash(), replicaState.getHead(version).getHash())) {
         //     logger.info("Skiplist is rebuilt and valid!!!!!!!!!!!!!");
@@ -374,11 +390,11 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         while(lastNode.getRight(version) != null) {
             lastNode = lastNode.getRight(version);
         }
-        SVNode sentinel = new SVNode(Node.posInf, null, 0, version, lastCluster.getMaxVersions(), skipListHeight);
+        SVNode sentinel = new SVNode(Node.posInf, null, 0, version, skipListHeight);
         lastNode.setRight(sentinel, version);
         sentinel.setLeft(lastNode, version);
         for(int i = 1; i <= skipListHeight; i++) {
-            SVNode up = new SVNode(Node.posInf, null, i, version, lastCluster.getMaxVersions());
+            SVNode up = new SVNode(Node.posInf, null, i, version);
             up.setDown(sentinel, version);
             sentinel.setUp(up, version);
             sentinel = up;
@@ -386,7 +402,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         lastCluster.linkSentinelsLastCluster(skipListHeight, lastNode.getRight(version), version);
     }
 
-    private void rebuildSkipList(ArrayList<Cluster> clusters, int version, int skipListHeight, int skipListSize) {
+    private void rebuildSkipList(ArrayList<Cluster> clusters, int version, int skipListHeight, int skipListSize, long ini) {
         for(Cluster c : clusters) 
             c.updateAuxPointers(skipListHeight, version);
 
@@ -427,11 +443,16 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
         replicaState = new SVCSkipList(
             config.getSVCSkipListProb(), 
             config.getSVCSkipListSeed(), 
-            config.getSVCSkipListMaxV(), 
             clusterLevel,
             head, tail, version, skipListHeight, skipListSize
         );
+
+        logger.info("Time rebuild Skiplist: {}", System.currentTimeMillis() - ini);
+
+
+        long inihash = System.currentTimeMillis();
         replicaState.computeHashes();
+        logger.info("Time calc hashes: {}", System.currentTimeMillis() - inihash);
     }
     /**
      * Set the ClientManager object
@@ -526,7 +547,7 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
         logger.info("Done populating replica state. Took " + (System.currentTimeMillis() - ini) );
         logger.info("There are " + replicaState.size() + " elements of " + valueSize + " bytes each");
-        logger.info("Total Size: " + Storage.convertBytes(replicaState.size() * valueSize));
+        logger.info("Total Size: " + Storage.convertBytes(((long)replicaState.size()) * valueSize));
         logger.info("Curr Version: " + replicaState.getCurrentVersion());
         logger.info("Skiplist height: " + replicaState.getHeight());
         logger.info("Cluster level: " + clusterLevel);

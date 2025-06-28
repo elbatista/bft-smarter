@@ -10,23 +10,23 @@ public class SVCSkipList extends SVSkipList {
 
     private int clusterLevel = 1;
     
-    public SVCSkipList(double probability, long seed, int maxVersions, int clusterLevel) {
-        super(probability, seed, maxVersions);
+    public SVCSkipList(double probability, long seed, int clusterLevel) {
+        super(probability, seed);
         this.clusterLevel = clusterLevel;
     }
 
-    public SVCSkipList(double probability, long seed, int maxVersions, int clusterLevel, SVNode head, SVNode tail, int version, int skipListHeight, int skipListSize) {
-        this(probability, seed, maxVersions, clusterLevel);
+    public SVCSkipList(double probability, long seed, int clusterLevel, SVNode head, SVNode tail, int version, int skipListHeight, int skipListSize) {
+        this(probability, seed, clusterLevel);
         setHead(head, version);
         setTail(tail, version);
         currentVersion = version;
         
-        for(int i = 0; i < version; i++){
-            height.add(0);
-            size.add(0);
-        }
-        height.add(skipListHeight);
-        size.add(skipListSize);
+        // for(int i = 0; i < version; i++){
+        //     height.add(0);
+        //     size.add(0);
+        // }
+        height.put(version, skipListHeight);
+        size.put(version, skipListSize);
     }
 
     public void logicalDelete(int key) {
@@ -63,7 +63,7 @@ public class SVCSkipList extends SVSkipList {
     public Cluster getCluster(int index, int version) {
 
         Cluster cluster = new Cluster(index);
-        cluster.setMaxVersions(maxVersions);
+        // cluster.setMaxVersions(maxVersions);
         cluster.setTrustedRootHash(getHead(version).getHash());
 
         // go to the head in level clusterLevel

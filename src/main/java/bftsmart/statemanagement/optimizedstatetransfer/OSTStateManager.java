@@ -26,6 +26,7 @@ import java.net.Socket;
 import java.net.UnknownHostException;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Queue;
 import java.util.Timer;
@@ -74,6 +75,8 @@ public class OSTStateManager extends StateManager {
     private AtomicInteger statesRecv = new AtomicInteger(0);
     private boolean allClustersValid = false;
     private int refetch = 0;
+    private long SMRequestDeliverTime = 0;
+    private long[] clusterValidateTimes = new long[200];
 
     int currentRegency = -1;
     int currentLeader = -1;
@@ -140,6 +143,8 @@ public class OSTStateManager extends StateManager {
     @Override
     public void SMRequestDeliver(SMMessage msg, boolean isBFT) {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
+
+            SMRequestDeliverTime = System.currentTimeMillis();
             
             logger.info("Received SM request from " + msg.getSender() + " for cid " + msg.getCID());
 
@@ -176,6 +181,7 @@ public class OSTStateManager extends StateManager {
                 stateThread.start();
             }
             stateServer.setRequest((OSTSMMessage)msg);
+            stateServer.setSMRequestDeliverTime(SMRequestDeliverTime);
         }
     }
 
@@ -305,10 +311,14 @@ public class OSTStateManager extends StateManager {
 
                         dt.pauseDecisionDelivery();
                         waitingCID = -1;
+
+                        long update = System.currentTimeMillis();
+
                         dt.update(state);
 
-                        logger.info("State transfer took " + (System.currentTimeMillis()-stateTransferIni) + "ms");
+                        logger.info("Update state took: " + (System.currentTimeMillis()-update));
 
+                        logger.info("State transfer took " + (System.currentTimeMillis()-stateTransferIni) + "ms");
 
                         if (!appStateOnly && execManager.stopped()) {
                             Queue<ConsensusMessage> stoppedMsgs = execManager.getStoppedMsgs();
@@ -395,7 +405,9 @@ public class OSTStateManager extends StateManager {
             );
         }
 
+        long ini = System.currentTimeMillis();
         List<Integer> invalidClusters = processAndValidateClusters(stateReceived);
+        clusterValidateTimes[ostReply.getSender()] = System.currentTimeMillis()-ini;
 
         lock.lock();
         senderRegencies.put(ostReply.getSender(), ostReply.getRegency());
@@ -421,21 +433,12 @@ public class OSTStateManager extends StateManager {
             statesRecvValue == (SVController.getCurrentViewN()-1) &&
             ((OSTSingleRecoverable) dt.getRecoverer()).rebuildAndValidateSkipList(((OSTApplicationState)state))
         ){
+            logger.info("Time to validate all clusters: {}", Arrays.stream(clusterValidateTimes).sum());
             logger.info("All clusters are valid and skiplist is rebuilt");
             allClustersValid = true;
             sema.release();
 
         }
-
-
-
-
-
-
-
-
-
-
 
 
 
@@ -544,7 +547,7 @@ public class OSTStateManager extends StateManager {
             cluster.assembleNodes(receivedState.getVersion());
 
             if(!cluster.validate(receivedState.getVersion())){
-                logger.info("Cluster " + cluster.getIndex() + " is invalid");
+                logger.info("Cluster " + cluster.getIndex() + " is invalid, version " + receivedState.getVersion());
                 invalidClusters.add(cluster.getIndex());
             }
             else {

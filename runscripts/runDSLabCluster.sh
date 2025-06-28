@@ -5,17 +5,15 @@ if [ "$#" -lt 3 ]; then
     exit 0; 
 fi
 
-# BASELINE (DEFAULT)
-appServer="map.MapServer"
-appClient="map.MapClient"
-
 # SKIPLIST
 appServer="map.optimizedstatetransfer.MapServer"
 appClient="map.optimizedstatetransfer.MapClient"
 
-# DURABILITY
-# appServer="map.durability.MapServer" 
-# appClient="map.MapClient" 
+if [ "$#" -gt 7 ]; then 
+    # BASELINE (DEFAULT)
+    appServer="map.MapServer"
+    appClient="map.MapClient"
+fi
 
 basedir=~/bft-smarter
 clevel=$1
@@ -23,21 +21,45 @@ valSize=$2
 replicas=$3
 exp=$4
 skiplistSize=$5
-# iniNode=70
-# lastNode=$iniNode
-# iniPort=50000
-byz=-1
-firstNode=62
+byz=0
+firstNode=$6
 lastNode=80
-clientOperations=30000
-numClients=100
-clisPerNode=10
+clientOperations=3000
+numClients=$7
+clisPerNode=$(($numClients / 10))
 clients=$numClients
 doRecover=1
 repToKill=1
 populateOnServer=true
 populateOnClient=false
 popClients=50
+dssize="10mb"
+numByz=2
+
+if [ "$skiplistSize" == "102400" ]; then
+    dssize="100mb"
+fi
+if [ "$skiplistSize" == "512000" ]; then
+    dssize="500mb"
+fi
+if [ "$skiplistSize" == "1050000" ]; then
+    dssize="1gb"
+fi
+if [ "$skiplistSize" == "1570000" ]; then
+    dssize="1.5gb"
+fi
+if [ "$skiplistSize" == "2097152" ]; then
+    dssize="2gb"
+fi
+if [ "$skiplistSize" == "3145728" ]; then
+    dssize="3gb"
+fi
+if [ "$skiplistSize" == "4194304" ]; then
+    dssize="4gb"
+fi
+if [ "$skiplistSize" == "5240000" ]; then
+    dssize="5gb"
+fi
 
 rm -rf $basedir/logs $basedir/files $basedir/results;
 mkdir $basedir/logs;  mkdir $basedir/results; mkdir $basedir/files;
@@ -45,7 +67,13 @@ mkdir $basedir/logs;  mkdir $basedir/results; mkdir $basedir/files;
 echo "--------------------------------------------------------------------------" >> $basedir/logs/execution.log;
 echo "started experiment on" $(date) >> $basedir/logs/execution.log;
 echo "num replicas=$replicas; value size=$valSize KB; cluster level=$clevel" >> $basedir/logs/execution.log;
-echo "skiplist size=$skiplistSize" >> $basedir/logs/execution.log;
+echo "clientOperations=$clientOperations; numClients=$numClients; clisPerNode=$clisPerNode" >> $basedir/logs/execution.log;
+echo "skiplist size=$skiplistSize; data structure size=$dssize" >> $basedir/logs/execution.log;
+echo "firstNode=$firstNode; lastNode=$lastNode" >> $basedir/logs/execution.log;
+echo "doRecover=$doRecover; repToKill=$repToKill" >> $basedir/logs/execution.log;
+echo "populateOnServer=$populateOnServer; populateOnClient=$populateOnClient; popClients=$popClients" >> $basedir/logs/execution.log;
+echo "byz=$byz numByz=$numByz" >> $basedir/logs/execution.log;
+echo "appServer=$appServer; appClient=$appClient" >> $basedir/logs/execution.log;
 
 if [ $exp -gt 0 ]; then
     echo "exp # $exp;" >> $basedir/logs/execution.log;
@@ -56,7 +84,7 @@ for i in $(seq 0 $(($replicas-1))); do
     n=$(($firstNode+$i));
     echo "starting replica $i on node$n" >> $basedir/logs/execution.log;
     ssh -o StrictHostKeyChecking=accept-new node$n "source ~/.bashrc; cd $basedir/build/install/library;  \
-    ./smartrun.sh bftsmart.demo.$appServer $i $valSize $skiplistSize $populateOnServer $clevel >> $basedir/logs/replica$i.txt" & sleep .1
+    ./smartrun.sh bftsmart.demo.$appServer $i $valSize $skiplistSize $populateOnServer $clevel >> $basedir/logs/replica$i.txt" & sleep .5
 
     lastServer=$n;
 done
@@ -73,6 +101,7 @@ do
 
     sleep 1;
 done
+
 
 if [ "$populateOnClient" == "true" ]; then
     clientNode=$(($lastServer + 1))
@@ -113,13 +142,15 @@ for ((server_index=0; server_index<NUM_SERVERS; server_index++)); do
     for ((i=0; i<PROCS_PER_SERVER && CURRENT_PROC_ID < START_PROC_ID + TOTAL_PROCS; i++)); do
         ssh -o StrictHostKeyChecking=accept-new $SERVER "source ~/.bashrc; cd $basedir/build/install/library; \
         ./smartrun.sh bftsmart.demo.$appClient $CURRENT_PROC_ID $clientOperations $valSize $skiplistSize false $numClients > $basedir/logs/client$CURRENT_PROC_ID.txt" & #sleep .05
+        sleep 0.02
         ((CURRENT_PROC_ID++))
     done
     lastNode=$((START_NODE + server_index))
-    sleep 0.1
 done
 
 echo "waiting for clients to finish" >> $basedir/logs/execution.log;
+
+echo go! > $basedir/files/allCliInit
 
 if [ "$doRecover" -eq 1 ]; then 
     n=$(($firstNode+$repToKill))
@@ -142,7 +173,7 @@ echo "All clients done" >> $basedir/logs/execution.log;
 
 echo "experiment finished at " $(date)  >> $basedir/logs/execution.log;
 
-expdir="$basedir/experiments";
+expdir="$basedir/experiments_EU";
 
 if [ "$appServer" == "map.MapServer" ]; then
     expdir="$expdir/baseline"
@@ -153,28 +184,7 @@ if [ "$appServer" == "map.durability.MapServer" ]; then
 fi
 
 if [ $byz -ge 0 ]; then
-    expdir="$expdir/byz/behave$byz"
-fi
-
-# 10250 - 10mb
-# 102400 - 100mb
-# 512000 - 500mb
-# 1050000 - 1gb
-# 1570000 - 1.5gb
-
-dssize="10mb"
-
-if [ "$skiplistSize" == "102400" ]; then
-    dssize="100mb"
-fi
-if [ "$skiplistSize" == "512000" ]; then
-    dssize="500mb"
-fi
-if [ "$skiplistSize" == "1050000" ]; then
-    dssize="1gb"
-fi
-if [ "$skiplistSize" == "1570000" ]; then
-    dssize="1.5gb"
+    expdir="$expdir/byz/behave$byz/numByz$numByz"
 fi
 
 expdir="$expdir/$(($replicas))Replicas/ds$dssize/cl$clevel/vs$valSize/$clients-cli";

@@ -102,7 +102,7 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
 
             for (Cluster cluster : clusters) {
                 out.writeInt(cluster.getIndex()); // serialize the index of the cluster
-                out.writeInt(cluster.getMaxVersions());
+                // out.writeInt(cluster.getMaxVersions());
                 out.writeInt(cluster.getNumNodesBaseLevel()); // serialize the number of nodes in the base level
         
                 // write nodes
@@ -166,7 +166,7 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
 
             for (int i = 0; i < numClusters; i++) {
                 Cluster cluster = new Cluster(in.readInt());
-                cluster.setMaxVersions(in.readInt());
+                // cluster.setMaxVersions(in.readInt());
                 cluster.setNumNodesBaseLevel(in.readInt());
                 cluster.setTrustedRootHash(trustedRootHash);
 
@@ -182,7 +182,7 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
                         value = new byte[valueLength];
                         in.readFully(value);
                     }
-                    SVNode node = new SVNode(key, value,0, this.version, cluster.getMaxVersions(), height);
+                    SVNode node = new SVNode(key, value,0, this.version,  height);//cluster.getMaxVersions(),
                     if(deleted){
                         node.logicalDelete();
                     }

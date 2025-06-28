@@ -3,18 +3,29 @@ package bftsmart.statemanagement.optimizedstatetransfer.skiplist.selfvalidated;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
-
+import java.util.Random;
+import java.util.TreeMap;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.basic.Node;
-import bftsmart.statemanagement.optimizedstatetransfer.skiplist.versioned.VSkipList;
+// import bftsmart.statemanagement.optimizedstatetransfer.skiplist.versioned.VSkipList;
 
-public class SVSkipList extends VSkipList {
-    private SVNode[] head, tail;
+public class SVSkipList {
+    private TreeMap<Integer, SVNode> head, tail;
     private SVNode headBottom, tailBottom;
     private MessageDigest md;
-    public SVSkipList(double probability, long seed, int maxVersions) {
-        super(probability, seed, maxVersions);
-        this.head = new SVNode[maxVersions+1];
-        this.tail = new SVNode[maxVersions+1];
+    protected int currentVersion;
+    private double probability;
+    protected TreeMap<Integer, Integer> height, size;
+    protected Random random;
+
+    public SVSkipList(double probability, long seed) {
+        // super(probability, seed, maxVersions);
+        this.currentVersion = 0;
+        this.probability = probability;
+        this.head = new TreeMap<>();
+        this.tail = new TreeMap<>();
+        this.height = new TreeMap<>();
+        this.size = new TreeMap<>();
+        this.random = new Random(seed);
         try {
             this.md = MessageDigest.getInstance("SHA-256");
         } catch (NoSuchAlgorithmException e) {
@@ -22,12 +33,12 @@ public class SVSkipList extends VSkipList {
         }
 
         // Create -oo and +oo versioned nodes
-        SVNode vn1 = new SVNode(Node.negInf, null, 0, currentVersion, maxVersions);
+        SVNode vn1 = new SVNode(Node.negInf, null, 0, currentVersion);
         headBottom = vn1;
-        SVNode vn2 = new SVNode(Node.posInf, null, 0, currentVersion, maxVersions);
+        SVNode vn2 = new SVNode(Node.posInf, null, 0, currentVersion);
         tailBottom = vn2;
-        SVNode vn3 = new SVNode(Node.negInf, null, 1, currentVersion, maxVersions);
-        SVNode vn4 = new SVNode(Node.posInf, null, 1, currentVersion, maxVersions);
+        SVNode vn3 = new SVNode(Node.negInf, null, 1, currentVersion);
+        SVNode vn4 = new SVNode(Node.posInf, null, 1, currentVersion);
 
         // Link -oo and +oo nodes in version 0
         vn1.setRight(vn2, currentVersion);
@@ -43,24 +54,26 @@ public class SVSkipList extends VSkipList {
         vn2.incrementHeight(currentVersion);
 
         // Initialize head and tail
-        head[0] = vn3;
-        tail[0] = vn4;
+        head.put(0, vn3);
+        tail.put(0, vn4);
+        height.put(0, 0);
+        size.put(0, 0);
     }
 
     public int increaseVersion() {
         int prev = currentVersion;
         currentVersion++;
-        size.add(size.get(prev));
-        height.add(height.get(prev));
-        head[currentVersion] = head[prev];
-        tail[currentVersion] = tail[prev];
+        size.put(currentVersion, size.get(prev));
+        height.put(currentVersion,height.get(prev));
+        head.put(currentVersion, head.get(prev));
+        tail.put(currentVersion, tail.get(prev));
         headBottom.setHeight(headBottom.getHeight(prev), currentVersion);
         tailBottom.setHeight(tailBottom.getHeight(prev), currentVersion);
         return prev;
     }
 
     private SVNode search(int key, int version)  {
-        SVNode p = head[version];
+        SVNode p = head.get(version);
         while (true) {
             // Move to the right in the current list
             while (p.getRight(version).getKey() != Node.posInf && p.getRight(version).getKey() <= key) {
@@ -106,26 +119,26 @@ public class SVSkipList extends VSkipList {
 
     private void newTopLayer() {
         SVNode hn, tn;
-        hn = new SVNode(Node.negInf, null, head[currentVersion].getLevel()+1, currentVersion, maxVersions);
-        tn = new SVNode(Node.posInf, null, tail[currentVersion].getLevel()+1, currentVersion, maxVersions);
+        hn = new SVNode(Node.negInf, null, head.get(currentVersion).getLevel()+1, currentVersion);
+        tn = new SVNode(Node.posInf, null, tail.get(currentVersion).getLevel()+1, currentVersion);
 
         // Link the new header and tail nodes
         hn.setRight(tn, currentVersion);
         tn.setLeft(hn, currentVersion);
 
         // Link the new header and tail nodes to previous head and tail nodes
-        hn.setDown(head[currentVersion], currentVersion);
-        tn.setDown(tail[currentVersion], currentVersion);
-        head[currentVersion].setUp(hn, currentVersion);
-        tail[currentVersion].setUp(tn, currentVersion);
+        hn.setDown(head.get(currentVersion), currentVersion);
+        tn.setDown(tail.get(currentVersion), currentVersion);
+        head.get(currentVersion).setUp(hn, currentVersion);
+        tail.get(currentVersion).setUp(tn, currentVersion);
 
-        head[currentVersion] = hn;
-        tail[currentVersion] = tn;
+        head.put(currentVersion, hn);
+        tail.put(currentVersion, tn);
 
         headBottom.incrementHeight(currentVersion);
         tailBottom.incrementHeight(currentVersion);
 
-        height.set(currentVersion, height.get(currentVersion)+1);
+        height.put(currentVersion, height.get(currentVersion)+1);
     }
 
     // returns:
@@ -152,7 +165,7 @@ public class SVSkipList extends VSkipList {
 
                 // if existing node is in different version
                 // we create a new node in current version
-                new_node = new SVNode(key, value, search_node.getLevel(), currentVersion, maxVersions, search_node.getHeight(currentVersion));
+                new_node = new SVNode(key, value, search_node.getLevel(), currentVersion, search_node.getHeight(currentVersion));
                 new_node.setRight(search_node.getRight(currentVersion), currentVersion);
                 new_node.setLeft(search_node.getLeft(currentVersion), currentVersion);
                 new_node.setUp(search_node.getUp(currentVersion), currentVersion);
@@ -165,7 +178,7 @@ public class SVSkipList extends VSkipList {
             }
 
             // Insert new node into the lowest level after the resulting search node:
-            new_node = new SVNode(key, value, 0, currentVersion, maxVersions);
+            new_node = new SVNode(key, value, 0, currentVersion);
             new_node.setLeft(search_node, currentVersion);
             new_node.setRight(search_node.getRight(currentVersion), currentVersion);
             search_node.getRight(currentVersion).setLeft(new_node, currentVersion);
@@ -190,7 +203,7 @@ public class SVSkipList extends VSkipList {
                 search_node = search_node.getUp(currentVersion);
 
                 // Add one more (k,*) to the column
-                SVNode new_node_level_i = new SVNode(key, null, i+1, currentVersion, maxVersions);   // Only key is relevant
+                SVNode new_node_level_i = new SVNode(key, null, i+1, currentVersion);   // Only key is relevant
                 new_node_level_i.setLeft(search_node, currentVersion);
                 new_node_level_i.setRight(search_node.getRight(currentVersion), currentVersion);
                 new_node_level_i.setDown(new_node, currentVersion);
@@ -203,7 +216,7 @@ public class SVSkipList extends VSkipList {
                 newNodeBottom.incrementHeight(currentVersion); // Increase the height of the node in the bottom layer
             }
 
-            size.set(currentVersion, size.get(currentVersion)+1);
+            size.put(currentVersion, size.get(currentVersion)+1);
             return 0;
         }
         catch (Exception e){
@@ -214,7 +227,7 @@ public class SVSkipList extends VSkipList {
 
     public void printVertical(int version) {
         String s = "";
-        SVNode p = head[version];
+        SVNode p = head.get(version);
 
         while ( p.getDown(version) != null ) p = p.getDown(version);
 
@@ -235,12 +248,12 @@ public class SVSkipList extends VSkipList {
     }
 
     public void computeHashes(){
-        SVNode current = head[currentVersion];
+        SVNode current = head.get(currentVersion);
         computeHashRecursivelly(current, currentVersion, false);
     }
     
     public void computeHashes(int version){
-        SVNode current = head[version];
+        SVNode current = head.get(version);
         computeHashRecursivelly(current, version, false);
     }
 
@@ -279,18 +292,42 @@ public class SVSkipList extends VSkipList {
     }
 
     public SVNode getHead() {
-        return head[currentVersion];
+        return head.get(currentVersion);
     }
 
     protected void setHead(SVNode n, int v) {
-        head[v] = n;
+        head.put(v, n);
+        headBottom = n;
+        while(headBottom.getDown(v) != null){
+            headBottom = headBottom.getDown(v);
+        }
     }
 
     protected void setTail(SVNode n, int v) {
-        tail[v] = n;
+        tail.put(v, n);
+        tailBottom = n;
+        while(tailBottom.getDown(v) != null){
+            tailBottom = tailBottom.getDown(v);
+        }
     }
 
     public SVNode getHead(int v) {
-        return head[v];
+        return head.get(v);
+    }
+
+    public int getCurrentVersion(){
+        return currentVersion;
+    }
+
+    public int size(int version) {
+        return size.get(version);
+    }
+
+    public int size() {
+        return size.get(currentVersion);
+    }
+
+    public int getHeight() {
+        return height.get(currentVersion);
     }
 }

@@ -16,6 +16,10 @@ docs
 logs
 .DS_Store
 
-experiments
+experiments*/
 files
 results
+Analisys*
+*.tar.gz
+plano*
+wan

@@ -44,6 +44,7 @@ public class StateSenderServer implements Runnable {
 	private CSTRequest request;
 	private OSTSMMessage ostReq;
 	private SMMessage smrequest;
+	private long SMRequestDeliverTime;
 	
 	// public void setState(ApplicationState state) {
 	// 	this.state = state;
@@ -82,23 +83,30 @@ public class StateSenderServer implements Runnable {
 		}
 	}
 
+	public void setSMRequestDeliverTime(long SMRequestDeliverTime){
+		this.SMRequestDeliverTime = SMRequestDeliverTime;
+	}
+
 	@Override
 	public void run() {
 		while(true){
 			try {
 				Socket socket = server.accept();
 
-				logger.info("Connected on socket " + socket);
+				logger.info("Connected on socket " + socket + "; time to accept connection: " + (System.currentTimeMillis() - SMRequestDeliverTime));
 				logger.info(LocalTime.now().toString());
 
 				StateSender sender = new StateSender(socket);
+				long timeToGetState = System.currentTimeMillis();
 				if(ostRecover != null)
 					state = ostRecover.getState(ostReq);
 				else if (defRecover != null)
 					state = defRecover.getState(smrequest.getCID(), true);
 				else
 					state = coordinator.getState(request);
+				logger.info("Time to get the state: {}", (System.currentTimeMillis() - timeToGetState));
 				sender.setState(state);
+				sender.setSMRequestDeliverTime(SMRequestDeliverTime);
 				new Thread(sender).start();
 			} catch (IOException e) {
 				logger.error("Problem executing StateSenderServer thread",e);

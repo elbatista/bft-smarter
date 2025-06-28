@@ -150,7 +150,7 @@ public class MapServer extends DurabilityCoordinator {
 
         System.out.println("Done populating replica state. Took " + (System.currentTimeMillis() - ini) );
         System.out.println("There are " + replicaMap.size() + " elements of " + valueSize + " bytes each");
-        System.out.println("Total Size: " + Storage.convertBytes(replicaMap.size() * valueSize));
+        System.out.println("Total Size: " + Storage.convertBytes(((long)replicaMap.size()) * valueSize));
 
         try {
             PrintWriter printerOut = new PrintWriter("/home/elia/bft-smarter/files/InitStateRep"+getSVController().getStaticConf().getProcessId());

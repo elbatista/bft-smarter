@@ -38,6 +38,7 @@ public class OSTStateLog extends StateLog {
     private Logger logger = LoggerFactory.getLogger(this.getClass());
     private int id;
     private int lastVersion;
+    private int byzCorruptions = 0;
 
     public OSTStateLog(int id, int ckperiod) {
         super(id, ckperiod);
@@ -81,6 +82,11 @@ public class OSTStateLog extends StateLog {
                 logger.info("Cluster refetch request received: " + msg.getInvalidClusters().size() + " invalid clusters for version " + version);
                 
                 clusters = replicaState.getClusters(version, -1, -1, msg.getInvalidClusters());
+                if(byzCorruptions < 1){
+                    logger.info("Gonna corrupt clusters: " + byzCorruptions);
+                    for(Cluster c : clusters) c.corrupt();
+                    byzCorruptions++;
+                }
                 // for(Cluster c : clusters){
                 //     logger.info("trusted root hash for cluster " + c.getIndex() + " is " + Arrays.toString(c.getTrustedRootHash()));
                 // }

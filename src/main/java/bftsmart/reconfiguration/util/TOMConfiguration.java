@@ -76,7 +76,6 @@ public class TOMConfiguration extends Configuration {
     // Eliã Batista
     private double SVCSkipListProb;
     private long SVCSkipListSeed;
-    private int SVCSkipListMaxV;
     private int ByantineReplica;
 
     /** Creates a new instance of TOMConfiguration */
@@ -451,12 +450,6 @@ public class TOMConfiguration extends Configuration {
             } else {
                 SVCSkipListSeed = Long.parseLong(s);
             }
-            s = (String) configs.remove("system.ost.svcskiplist.maxversions");
-            if (s == null) {
-                SVCSkipListMaxV = 10;
-            } else {
-                SVCSkipListMaxV = Integer.parseInt(s);
-            }
             s = (String) configs.remove("system.ost.replica.emulatesByzBehavior");
             if (s == null) {
                 ByantineReplica = -1;
@@ -680,9 +673,6 @@ public class TOMConfiguration extends Configuration {
     }
     public long getSVCSkipListSeed(){
         return SVCSkipListSeed;
-    }
-    public int getSVCSkipListMaxV(){
-        return SVCSkipListMaxV;
     }
     public int getByantineReplica(){
         return ByantineReplica;
