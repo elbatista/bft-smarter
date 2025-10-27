@@ -198,10 +198,11 @@ public class MapClient<K, V> implements Map<K, V>{
 		int numOp = Integer.parseInt(args[1]);
 		int valsize = Integer.parseInt(args[2]);
 		int mapSize = Integer.parseInt(args[3]);
+		String wload = args[6];
 		MapClient<Integer, byte[]> map = new MapClient<>(clientId);
 
 		Random rand = new Random();
-		IntStream ints = rand.ints(numOp, 0, mapSize);
+		IntStream ints = rand.ints(numOp, 0, (mapSize==0 ? numOp: mapSize));
 		PerformanceMetrics metrics = new PerformanceMetrics(valsize, clientId);
 		int countOp = 0;
 
@@ -214,7 +215,13 @@ public class MapClient<K, V> implements Map<K, V>{
 			long latIni = System.currentTimeMillis();
 			int chance = rand.nextInt(100); // 0 a 99
 
-			if (chance < 80) 
+			int chanceVal = 80;
+			
+			if(wload.equals("update-heavy")){
+				chanceVal = 50;
+			}
+
+			if (chance < chanceVal) 
 				map.get(i);
 			else
 				map.put(i, Storage.generateRandValue(rand, valsize));
@@ -226,10 +233,11 @@ public class MapClient<K, V> implements Map<K, V>{
 		}
 
 		long endTime = System.currentTimeMillis();
-		metrics.writeLatenciesToFile();
-		metrics.writeTPToFile();
+		// metrics.writeLatenciesToFile();
+		metrics.stop();
+		// metrics.writeTPToFile();
 		System.out.println("Total time: " + (endTime - startTime) + " ms");
-		System.out.println("Avg latency: " + metrics.getAvgLatency());
+		// System.out.println("Avg latency: " + metrics.getAvgLatency());
 		System.out.println("MapSize: " + map.size());
 		map.close();
 	}

@@ -236,6 +236,13 @@ public class StandardStateManagerSocket extends StateManager {
                 
                 if(msg.getSender() == replica){
                     InetSocketAddress address = ((StandardSMMessage) msg).getAddress();
+
+                    if(address == null){
+                        int port = 4444 + msg.getSender();
+                        String Ip = "192.168.3.5" + msg.getSender();
+                        address = new InetSocketAddress(Ip, port);
+                    }
+
                     Socket clientSocket;
                     try {
                         

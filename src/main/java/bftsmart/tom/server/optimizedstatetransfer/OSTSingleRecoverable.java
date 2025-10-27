@@ -124,17 +124,15 @@ public abstract class OSTSingleRecoverable implements Recoverable, SingleExecuta
 
                 // byte [] hash = null;
 	            stateLock.lock();
-                replicaState.computeHashes();
                 // hash = replicaState.getHead().getHash();
                 replicaState.increaseVersion();
                 int v = replicaState.getCurrentVersion();
 	            stateLock.unlock();
 
-                logger.info("Time to inc version on checkpoint: {}", System.currentTimeMillis() - ini);
-                
-                ini = System.currentTimeMillis();
+                replicaState.computeHashes(v-1);
+
 	            saveState(cid, v);
-                logger.info("Time to saveState on checkpoint: {}", System.currentTimeMillis() - ini);
+                logger.info("Time to take checkpoint: {}", System.currentTimeMillis() - ini);
 
 	        } else {
 	            saveCommands(commands.toArray(new byte[0][]), msgContexts.toArray(new MessageContext[0]));

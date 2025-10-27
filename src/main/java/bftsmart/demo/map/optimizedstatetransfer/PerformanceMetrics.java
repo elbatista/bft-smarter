@@ -1,13 +1,13 @@
 package bftsmart.demo.map.optimizedstatetransfer;
 
 import java.io.BufferedWriter;
-import java.io.FileWriter;
+import java.io.FileOutputStream;
 import java.io.IOException;
-// import java.time.Duration;
+import java.io.OutputStreamWriter;
 import java.util.ArrayList;
 import java.util.Timer;
 import java.util.TimerTask;
-
+import java.util.concurrent.LinkedBlockingQueue;
 import bftsmart.statemanagement.optimizedstatetransfer.skiplist.clustered.Cluster;
 
 public class PerformanceMetrics {
@@ -16,24 +16,70 @@ public class PerformanceMetrics {
     private int valueSize;
     private ArrayList<Integer> clusterSizes = new ArrayList<>();
     private ArrayList<Long> validationTimes = new ArrayList<>();
-    private ArrayList<Long> latencies = new ArrayList<>();
+    private LinkedBlockingQueue<Long> latencies = new LinkedBlockingQueue<>();
     private Cluster [] clusters;
     private long startTimeHashing;
     private long endTimeHashing;
     private long startTimePopulate;
     private long endTimePopulate;
-    int replicaId;
-    int second = 0;
-    private int[] tpPerSecond = new int[60*10];
-    Timer timer = new Timer();
+    private int replicaId;
+    private int second = 0;
+    private int[] tpPerSecond = new int[5000];
+    private Timer timer = new Timer();
+    private boolean printTp, stop=false;
+
+    public PerformanceMetrics(int valueSize, int id, boolean printTp) {
+        this(valueSize, id);
+        this.printTp = printTp;
+    }
 
     public PerformanceMetrics(int valueSize, int id) {
         this.valueSize = valueSize;
         this.replicaId = id;
+        if(id > 100) new Thread(new Runnable() {
+            @Override
+            public void run() {
+                String filename = "/home/elia/bft-smarter/files/latCli"+replicaId+".txt";
+                try (FileOutputStream fos = new FileOutputStream(filename, true);
+                    OutputStreamWriter osw = new OutputStreamWriter(fos);
+                    BufferedWriter writer = new BufferedWriter(osw)) {
+                    while(!stop){
+                        Long latency = latencies.take(); 
+                        writer.write(latency.toString());
+                        writer.newLine();
+                        writer.flush();
+                        // Force sync to disk
+                        fos.getFD().sync();
+                    }
+                    writer.close();
+                } catch (IOException | InterruptedException e) {
+                    System.err.println("Error writing latencies to file: " + e.getMessage());
+                }
+            }
+        }).start();
         timer.scheduleAtFixedRate(new TimerTask() {
             @Override
             public void run() {
                 second++;
+                if(printTp){
+                    System.out.printf("Tp at %s (sec %d): %d\n",
+                    java.time.LocalDateTime.now().withNano(0),
+                    second - 1,
+                    tpPerSecond[second - 1]
+                    );
+                }
+                else {
+                    // String[] cmd = {"echo "+tpPerSecond[second - 1], ">>", "/home/elia/bft-smarter/files/tpCli"+replicaId+".txt"};
+                    
+                    System.out.println("Tp cli at sec " + (second-1) + ": " + tpPerSecond[second - 1]);
+                    
+                    // ProcessBuilder pb = new ProcessBuilder(cmd);
+                    // Process process;
+                    // try {
+                    //     process = pb.start();
+                    //     process.waitFor();
+                    // } catch (Exception e) {}
+                }
             }
         }, 0, 1000);
     }
@@ -59,6 +105,7 @@ public class PerformanceMetrics {
     }
 
     public void stop() {
+        stop=true;
         endTime = System.currentTimeMillis();
     }
 
@@ -87,7 +134,7 @@ public class PerformanceMetrics {
     }
 
     public void storeLatency(Long lat){
-        latencies.add(lat);
+        latencies.offer(lat);
     }
 
     public double getAverageClusterSize() {
@@ -179,33 +226,33 @@ public class PerformanceMetrics {
         System.out.println("--------------------------------\n");
     }
 
-    public void writeLatenciesToFile() {
-        String filename = "/home/elia/bft-smarter/files/latCli"+replicaId+".txt";
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(filename))) {
-            for (Long latency : latencies) {
-                writer.write(latency.toString());
-                writer.newLine();
-            }
-            writer.flush();
-            writer.close();
-        } catch (IOException e) {
-            System.err.println("Error writing latencies to file: " + e.getMessage());
-        }
-    }
-    public void writeTPToFile() {
-        timer.cancel();
-        String filename = "/home/elia/bft-smarter/files/tpCli"+replicaId+".txt";
-        try (BufferedWriter writer = new BufferedWriter(new FileWriter(filename))) {
-            for (int tp : tpPerSecond) {
-                writer.write(String.valueOf(tp));
-                writer.newLine();
-            }
-            writer.flush();
-            writer.close();
-        } catch (IOException e) {
-            System.err.println("Error writing tp to file: " + e.getMessage());
-        }
-    }
+    // public void writeLatenciesToFile() {
+    //     String filename = "/home/elia/bft-smarter/files/latCli"+replicaId+".txt";
+    //     try (BufferedWriter writer = new BufferedWriter(new FileWriter(filename))) {
+    //         for (Long latency : latencies) {
+    //             writer.write(latency.toString());
+    //             writer.newLine();
+    //         }
+    //         writer.flush();
+    //         writer.close();
+    //     } catch (IOException e) {
+    //         System.err.println("Error writing latencies to file: " + e.getMessage());
+    //     }
+    // }
+    // public void writeTPToFile() {
+    //     timer.cancel();
+    //     String filename = "/home/elia/bft-smarter/files/tpCli"+replicaId+".txt";
+    //     try (BufferedWriter writer = new BufferedWriter(new FileWriter(filename))) {
+    //         for (int tp : tpPerSecond) {
+    //             writer.write(String.valueOf(tp));
+    //             writer.newLine();
+    //         }
+    //         writer.flush();
+    //         writer.close();
+    //     } catch (IOException e) {
+    //         System.err.println("Error writing tp to file: " + e.getMessage());
+    //     }
+    // }
 
     public double getAvgLatency() {
         if (latencies.isEmpty()) {

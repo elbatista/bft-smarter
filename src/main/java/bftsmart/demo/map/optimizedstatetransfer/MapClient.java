@@ -15,14 +15,16 @@ public class MapClient {
 	ServiceProxy serviceProxy;
 	private int valSize, numOp, clientId, skiplistSize, myId;
 	Random rand = new Random();
+	private String wload;
 
-	public MapClient(int clientId, int numOp, int valSize, int skiplistSize, boolean populate, int totalCli) {
+	public MapClient(int clientId, int numOp, int valSize, int skiplistSize, boolean populate, int totalCli, String wload) {
 		serviceProxy = new ServiceProxy(clientId);
 		this.myId = clientId;
 		this.valSize = valSize;
 		this.numOp = numOp;
 		this.clientId = clientId;
 		this.skiplistSize = skiplistSize;
+		this.wload = wload;
 		if(populate)
 			populate(totalCli);
 		else
@@ -55,7 +57,7 @@ public class MapClient {
 	}
 
 	private void start(){
-		IntStream ints = rand.ints(numOp, 0, skiplistSize);
+		IntStream ints = rand.ints(numOp, 0, (skiplistSize==0 ? numOp : skiplistSize));
 		PerformanceMetrics metrics = new PerformanceMetrics(valSize, clientId);
 		
 		waitForAllClientsInit();
@@ -65,7 +67,14 @@ public class MapClient {
 		ints.forEach( i -> {
 			long latIni = System.currentTimeMillis();
 			int chance = rand.nextInt(100); // 0 a 99
-			if (chance < 80) 
+
+			int chanceVal = 80;
+			
+			if(wload.equals("update-heavy")){
+				chanceVal = 50;
+			}
+
+			if (chance < chanceVal) 
 				get(i);
 			else
 				put(i, Storage.generateRandValue(rand, valSize));
@@ -75,10 +84,11 @@ public class MapClient {
 		});
 
 		long endTime = System.currentTimeMillis();
-		metrics.writeLatenciesToFile();
-		metrics.writeTPToFile();
+		// metrics.writeLatenciesToFile();
+		metrics.stop();
+		// metrics.writeTPToFile();
 		System.out.println("Total time: " + (endTime - startTime) + " ms");
-		System.out.println("Avg latency: " + metrics.getAvgLatency());
+		// System.out.println("Avg latency: " + metrics.getAvgLatency());
 		System.out.println("MapSize: " + size());
 		close();
 	}
@@ -202,8 +212,9 @@ public class MapClient {
 		int skiplistSize = Integer.parseInt(args[3]);
 		boolean populate = Boolean.valueOf(args[4]);
 		int totalCli = Integer.parseInt(args[5]);
+		String wload = args[6];
 
-		new MapClient(clientId, numOp, valsize, skiplistSize, populate, totalCli);
+		new MapClient(clientId, numOp, valsize, skiplistSize, populate, totalCli, wload);
 	}
 
 }

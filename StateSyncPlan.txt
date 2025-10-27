@@ -1,0 +1,44 @@
+------------------------------------------------------------------------------------------------------------
+                                        read-most; 1200cli; state sync; sem ataque; 1gb
+------------------------------------------------------------------------------------------------------------
+                        executado       tempo de recuperacao       grafico impacto tp  (rep 0 e 1)  
+------------------------------------------------------------------------------------------------------------
+ckptPeriod 2000
+4 rep | base            x                       V                         here
+4 rep | SVC | cl5       x                       V                          -
+4 rep | SVC | cl9       x                       V                         here
+4 rep | SVC | cl15      x                       V                          -
+
+
+ckptPeriod 1000
+7 rep | base            x                       V                         -
+7 rep | SVC | cl9       x                       V                         -
+
+
+
+
+Tabela onde colocamos os aspectos mais importantes:
+
+State size      #rep      tempo de recuperação       TP antes*      tp durante**     lat antes     lat durante
+1gb               4
+1gb               7
+2gb               4
+2gb               7
+
+*media do tp de todas as replicas para o intervalo de tempo antes da recup
+**media do tp de todas as replicas CORRETAS durante a recuperacao
+
+
+
+
+        State size      #rep    lat antes                  lat durante
+                                avg 50 90 99 99,99         avg 50 90 99 99,99
+svc     1gb               4
+svc     1gb               7
+svc     2gb               4
+svc     2gb               7
+base    1gb               4
+base    1gb               7
+base    2gb               4
+base    2gb               7
+

@@ -7,9 +7,10 @@ appServer=$4
 valSize=$5
 skiplistSize=$6
 clevel=$7
+sleeptime=$8
 
-echo "Starting timer to kill $node" >> $basedir/logs/execution.log;
-sleep 50
+echo "Starting timer to kill $node after $sleeptime sec" >> $basedir/logs/execution.log;
+sleep $sleeptime
 
 ssh -o StrictHostKeyChecking=accept-new $node "killall -9 java"
 echo "killed $node" >> $basedir/logs/execution.log;

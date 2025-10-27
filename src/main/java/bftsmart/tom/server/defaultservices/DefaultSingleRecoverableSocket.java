@@ -107,16 +107,16 @@ public abstract class DefaultSingleRecoverableSocket implements Recoverable, Sin
         if(msgCtx.isLastInBatch()) {
             saveReplies(commands.toArray(new byte[0][]), msgContexts.toArray(new MessageContext[0]), replies.toArray(new byte[0][]), cid);
 	        if ((cid > 0) && ((cid % checkpointPeriod) == 0)) {
-	            logger.info("Performing checkpoint for consensus " + cid);
-	            stateLock.lock();
+	            // logger.info("Performing checkpoint for consensus " + cid);
                 long ini = System.currentTimeMillis();
+	            stateLock.lock();
 	            List<byte[]> snapshot = getSnapshot();
-                logger.info("Time to getsnapshot on checkpoint: {}", System.currentTimeMillis() - ini);
+                // logger.info("Time to getsnapshot on checkpoint: {}", System.currentTimeMillis() - ini);
 
 	            stateLock.unlock();
-                ini = System.currentTimeMillis();
+                // ini = System.currentTimeMillis();
 	            saveState(snapshot, cid);
-                logger.info("Time to saveState on checkpoint: {}", System.currentTimeMillis() - ini);
+                logger.info("Time to take checkpoint: {}", System.currentTimeMillis() - ini);
 	        } else {
 	            saveCommands(commands.toArray(new byte[0][]), msgContexts.toArray(new MessageContext[0]));
 	        }

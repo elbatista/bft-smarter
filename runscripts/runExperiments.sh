@@ -1,9 +1,9 @@
 #!/bin/bash
 
-experiments=(2)
+experiments=(1)
 clevels=(9) #3 4 5 6 7 8 9 10)
 valsizes=(1024)
-clients=(500)
+clients=( 100 )
 # 10250 - 10mb
 # 102400 - 100mb
 # 512000 - 500mb
@@ -14,10 +14,12 @@ clients=(500)
 # 4194304 - 4gb
 # 5240000 - 5gb
 sizes=(1050000)
-replicas=(7) #1 2 3 4 5)
-f=2
+replicas=(4) #1 2 3 4 5)
+f=1
 basedir=~/bft-smarter;
-firstNode=60
+firstNode=50
+byzRep=-1
+checkpointPeriod=1024
 
 for r in "${replicas[@]}"
 do
@@ -56,10 +58,11 @@ do
     -e "s/^system\.servers\.num *= *.*/system.servers.num = $n/" \
     -e "s/^system\.servers\.f *= *.*/system.servers.f = $f/" \
     -e "s/^system\.initial\.view *= *.*/system.initial.view = $replicas/" \
+    -e "s/^system\.ost\.replica\.emulatesByzBehavior *= *.*/system.ost.replica.emulatesByzBehavior = $byzRep/" \
+    -e "s/^system\.totalordermulticast\.checkpoint_period *= *.*/system.totalordermulticast.checkpoint_period = $checkpointPeriod/" \
     "$configfile"
+
     # ---
-
-
     cd $basedir;
     echo compiling source code
     ./gradlew installDist
@@ -76,7 +79,7 @@ do
                     for cli in "${clients[@]}"
                     do
                         ./runscripts/killAll.sh $firstNode 80
-                        ./runscripts/runDSLabCluster.sh $clevel $valsize $r $exp $size $firstNode $cli $1;
+                        ./runscripts/runDSLabCluster.sh $clevel $valsize $r $exp $size $firstNode $cli $byzRep $checkpointPeriod $1;
                     done
                 done
             done

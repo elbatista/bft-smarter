@@ -13,13 +13,14 @@ build
 /gradle.properties
 
 docs
-logs
+logs*
 .DS_Store
 
-experiments*/
+exp*/
 files
 results
 Analisys*
 *.tar.gz
 plano*
 wan
+chkpt
