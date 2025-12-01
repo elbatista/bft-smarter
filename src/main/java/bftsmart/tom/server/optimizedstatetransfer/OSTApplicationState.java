@@ -42,6 +42,7 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
     private ArrayList<Cluster> clusters;
     private int version;
     private int skipListSize;
+    private int numClusters;
     private Logger logger = LoggerFactory.getLogger(this.getClass());
 
     public OSTApplicationState(){
@@ -49,6 +50,7 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
         clusters = new ArrayList<>();
         version = -1;
         skipListSize = -1;
+        numClusters = -1;
     }
 
     public OSTApplicationState(
@@ -60,12 +62,13 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
         byte[] lastRepliesHash, 
         ArrayList<Cluster> clusters, 
         int version, 
-        int skipListSize) 
+        int skipListSize, int numClusters) 
     {
         super(messageBatches, lastCheckpointCID, lastCID, null, null, pid, lastReplies, lastRepliesHash);
         this.clusters = clusters;
         this.version = version;
         this.skipListSize = skipListSize;
+        this.numClusters = numClusters;
     }
 
     public ArrayList<Cluster> getClusters() {
@@ -83,12 +86,17 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
         return skipListSize;
     }
 
+    public int getNumClusters() {
+        return numClusters;
+    }
+
     @Override
     public void writeExternal(ObjectOutput out) throws IOException {
         out.writeInt(getLastCheckpointCID());
         out.writeInt(getLastCID());
         out.writeInt(version);
         out.writeInt(skipListSize);
+        out.writeInt(numClusters);
         out.writeObject(lastReplies);
         out.writeObject(lastRepliesHash);
         out.writeObject(getMessageBatches());
@@ -153,6 +161,7 @@ public class OSTApplicationState extends DefaultApplicationState implements Exte
         lastCID = in.readInt();
         version = in.readInt();
         skipListSize = in.readInt();
+        numClusters = in.readInt();
         lastReplies = (TreeMap<Integer, TOMMessage>) in.readObject();
         lastRepliesHash = (byte[]) in.readObject();
         setMessageBatches((CommandsInfo[]) in.readObject());

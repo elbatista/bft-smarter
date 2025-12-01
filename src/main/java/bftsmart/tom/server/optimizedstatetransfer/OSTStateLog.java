@@ -69,6 +69,7 @@ public class OSTStateLog extends StateLog {
     	    logger.info("Constructing ApplicationState up until CID " + cid);
 
             int size = cid - getLastCheckpointCID() ;
+            int total = replicaState.getTotalClusters(version);
 
             if (size > 0) {
                 batches = new CommandsInfo[size];
@@ -82,17 +83,16 @@ public class OSTStateLog extends StateLog {
                 logger.info("Cluster refetch request received: " + msg.getInvalidClusters().size() + " invalid clusters for version " + version);
                 
                 clusters = replicaState.getClusters(version, -1, -1, msg.getInvalidClusters());
-                if(byzCorruptions < 1){
-                    logger.info("Gonna corrupt clusters: " + byzCorruptions);
-                    for(Cluster c : clusters) c.corrupt();
-                    byzCorruptions++;
-                }
+                // if(byzCorruptions < 1){
+                //     logger.info("Gonna corrupt clusters: " + byzCorruptions);
+                //     for(Cluster c : clusters) c.corrupt();
+                //     byzCorruptions++;
+                // }
                 // for(Cluster c : clusters){
                 //     logger.info("trusted root hash for cluster " + c.getIndex() + " is " + Arrays.toString(c.getTrustedRootHash()));
                 // }
             }
             else {
-                int total = replicaState.getTotalClusters(version);
                 logger.info("Total clusters: " + total + " for version " + (version));
                 int myid = id;
                 if(myid > msg.getSender()) {
@@ -104,7 +104,7 @@ public class OSTStateLog extends StateLog {
                 clusters = replicaState.getClusters(version, rangeStart, rangeEnd, null);
             }
 
-            if(byz) clusters.get(0).corrupt();
+            //if(byz) clusters.get(0).corrupt();
 
             return new OSTApplicationState(
                 batches, 
@@ -115,7 +115,8 @@ public class OSTStateLog extends StateLog {
                 getLastRepliesHash(), 
                 clusters, 
                 version, 
-                replicaState.size(version)
+                replicaState.size(version),
+                total
             );
 
         }

@@ -180,6 +180,11 @@ public class StandardStateManagerSocket extends StateManager {
 
             if(sendState){
 
+                // if(SVController.getStaticConf().getByantineReplica() == SVController.getStaticConf().getProcessId()){
+                //     logger.info("Byzantine omitting the state...");
+                //     return;
+                // }
+
                 InetSocketAddress address = SVController.getCurrentView().getAddress(SVController.getStaticConf().getProcessId());
                 String myIp = address.getHostName();
                 int myId = SVController.getStaticConf().getProcessId();

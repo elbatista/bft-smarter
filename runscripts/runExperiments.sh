@@ -3,7 +3,7 @@
 experiments=(1)
 clevels=(9) #3 4 5 6 7 8 9 10)
 valsizes=(1024)
-clients=( 100 )
+clients=( 1200 )
 # 10250 - 10mb
 # 102400 - 100mb
 # 512000 - 500mb
@@ -13,13 +13,13 @@ clients=( 100 )
 # 3145728 - 3gb
 # 4194304 - 4gb
 # 5240000 - 5gb
-sizes=(1050000)
+sizes=(4194304)
 replicas=(4) #1 2 3 4 5)
 f=1
 basedir=~/bft-smarter;
 firstNode=50
 byzRep=-1
-checkpointPeriod=1024
+checkpointPeriod=3000
 
 for r in "${replicas[@]}"
 do
@@ -67,7 +67,7 @@ do
     echo compiling source code
     ./gradlew installDist
 
-    sleep 1;
+    # sleep 1;
     for clevel in "${clevels[@]}"
     do
         for size in "${sizes[@]}"

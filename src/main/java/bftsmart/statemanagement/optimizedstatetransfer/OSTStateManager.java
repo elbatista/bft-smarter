@@ -140,6 +140,33 @@ public class OSTStateManager extends StateManager {
         lockTimer.unlock();
     }
 
+    // private void refetchState() {
+    //     if(state == null || !(state instanceof OSTApplicationState)) return;
+    //     int total = ((OSTApplicationState)state).getNumClusters();
+    //     if(total < 1) return;
+    //     List<Integer> missingClusters = new ArrayList<>();
+    //     for (int i = 0; i < SVController.getStaticConf().getN(); i++){
+    //         if (i == SVController.getStaticConf().getProcessId()) continue;
+    //         int senderId = i;
+    //         if(senderId > SVController.getStaticConf().getProcessId()) {
+    //             senderId--;
+    //         }
+    //         int numServers = SVController.getStaticConf().getN()-1;
+    //         int rangeStart = (total / numServers) * senderId;
+    //         int rangeEnd = (senderId == numServers - 1) ? total - 1 : rangeStart + (total / numServers) - 1;
+    //         // add all ints from rangeStart to rangeEnd into missingClusters
+    //         IntStream.rangeClosed(rangeStart, rangeEnd).forEach(missingClusters::add);
+    //     }
+    //     // remove already received clusters from missingClusters
+    //     clusters.lock();
+    //     for(Cluster c : ((OSTApplicationState)state).getClusters()){
+    //         missingClusters.remove(Integer.valueOf(c.getIndex()));
+    //     }
+    //     clusters.unlock();
+    //     logger.info("Refetching missing clusters ({} in total)", missingClusters.size());
+    //     refetchClusters(missingClusters, ((OSTApplicationState)state));
+    // }
+
     @Override
     public void SMRequestDeliver(SMMessage msg, boolean isBFT) {
         if (SVController.getStaticConf().isStateTransferEnabled() && dt.getRecoverer() != null) {
@@ -147,6 +174,11 @@ public class OSTStateManager extends StateManager {
             SMRequestDeliverTime = System.currentTimeMillis();
             
             logger.info("Received SM request from " + msg.getSender() + " for cid " + msg.getCID());
+
+            // if (SVController.getStaticConf().getByantineReplica() == SVController.getStaticConf().getProcessId()){
+            //     logger.info("Byzantine replica omitting response ...");
+            //     return;
+            // }
 
             int sender = msg.getSender();
             
@@ -401,7 +433,8 @@ public class OSTStateManager extends StateManager {
                 stateReceived.getLastRepliesHash(), 
                 new ArrayList<>(), 
                 stateReceived.getVersion(), 
-                stateReceived.getSkipListSize()
+                stateReceived.getSkipListSize(),
+                stateReceived.getNumClusters()
             );
         }
 

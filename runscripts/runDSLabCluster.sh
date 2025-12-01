@@ -22,25 +22,27 @@ replicas=$3
 exp=$4
 skiplistSize=$5
 byz=-1
+numByz=0
 if [ "${8:- -1}" -gt -1 ]; then
   byz=0
+  numByz=1
 fi
 firstNode=$6
 lastNode=80
-clientOperations=3000
+clientOperations=5000
 numClients=$7
 clisPerNode=$(($numClients / 20))
 clients=$numClients
-doRecover=0
+doRecover=1
 repToKill=1
-killTime=50
+killTime=55
 populateOnServer=true
 populateOnClient=false
 popClients=50
 dssize="10mb"
-numByz=1
 wload="read-most"
 sysUsageMonitor="false"
+justCpyResults=false
 
 if [ "$skiplistSize" == "0" ]; then
     dssize="0mb"
@@ -72,6 +74,8 @@ fi
 if [ "$skiplistSize" == "5240000" ]; then
     dssize="5gb"
 fi
+
+if [ "$justCpyResults" != true ]; then
 
 rm -rf $basedir/logs $basedir/files $basedir/results;
 mkdir $basedir/logs; mkdir $basedir/logs/clients;  mkdir $basedir/results; mkdir $basedir/files;
@@ -141,6 +145,7 @@ if [ "$populateOnClient" == "true" ]; then
 fi
 
 clientNode=$(($lastServer+1));
+CLIENT_COUNTER=0   # <- contador global de clientes
 
 TOTAL_PROCS=$numClients
 PROCS_PER_SERVER=$clisPerNode
@@ -155,9 +160,16 @@ for ((server_index=0; server_index<NUM_SERVERS; server_index++)); do
     for ((i=0; i<PROCS_PER_SERVER && CURRENT_PROC_ID < START_PROC_ID + TOTAL_PROCS; i++)); do
         ssh -o StrictHostKeyChecking=accept-new $SERVER "source ~/.bashrc; cd $basedir/build/install/library; \
         ./smartrun.sh bftsmart.demo.$appClient $CURRENT_PROC_ID $clientOperations $valSize $skiplistSize false $numClients $wload > $basedir/logs/clients/client$CURRENT_PROC_ID.txt 2>&1" & #sleep .05
-        sleep 0.02
+        
         ((CURRENT_PROC_ID++))
+        ((CLIENT_COUNTER++))
+
+        # Sleep de 100ms a cada 20 clientes
+        if (( CLIENT_COUNTER % 20 == 0 )); then
+            sleep 0.1
+        fi
     done
+    # sleep 0.1
     lastNode=$((START_NODE + server_index))
 done
 
@@ -167,7 +179,7 @@ echo go! > $basedir/files/allCliInit
 
 if [ "$doRecover" -eq 1 ]; then 
     n=$(($firstNode+$repToKill))
-    ./runscripts/recover.sh node$n $repToKill $basedir $appServer $valSize $skiplistSize $clevel $killTime &
+    ./runscripts/recover.sh node$n $repToKill $basedir $appServer $valSize $skiplistSize $clevel $killTime $sysUsageMonitor &
 fi
 
 while :
@@ -183,6 +195,8 @@ done
 
 echo "All clients done" >> $basedir/logs/execution.log;
 ./runscripts/killAll.sh $firstNode $lastNode >> $basedir/logs/execution.log;
+
+fi
 
 echo "experiment finished at " $(date)  >> $basedir/logs/execution.log;
 
